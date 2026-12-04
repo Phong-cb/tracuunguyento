@@ -445,6 +445,8 @@
     answered = false;
     if (fb) fb.hidden = true;
     if (sum) sum.hidden = true;
+    const nb = document.getElementById("quizNextBtn");
+    if (nb) nb.hidden = true;
 
     setTubeVisual("rgba(56, 189, 248, 0.25)", "transparent", false, "", "Chờ phản ứng");
 
@@ -524,15 +526,23 @@
     }
 
     updateHUD();
-    setTimeout(() => {
-      if (!isActive) return;
-      if (qIdx + 1 < questions.length) {
-        qIdx += 1;
-        renderQuestion();
-      } else {
-        finishQuiz();
-      }
-    }, 1500);
+    const nextBtn = document.getElementById("quizNextBtn");
+    if (nextBtn) {
+      nextBtn.textContent = qIdx + 1 < questions.length ? "Câu tiếp theo →" : "Xem kết quả";
+      nextBtn.hidden = false;
+    }
+  }
+
+  function goNextQuestion() {
+    if (!isActive || !answered) return;
+    const nextBtn = document.getElementById("quizNextBtn");
+    if (nextBtn) nextBtn.hidden = true;
+    if (qIdx + 1 < questions.length) {
+      qIdx += 1;
+      renderQuestion();
+    } else {
+      finishQuiz();
+    }
   }
 
   function finishQuiz() {
@@ -603,6 +613,7 @@
     });
 
     document.getElementById("quizStartBtn")?.addEventListener("click", startQuiz);
+    document.getElementById("quizNextBtn")?.addEventListener("click", goNextQuestion);
     document.getElementById("quizPauseBtn")?.addEventListener("click", () => {
       if (!isActive) return;
       isPaused = !isPaused;

@@ -589,6 +589,7 @@
     renderCards();
     updateHUD();
     startBgMusic();
+    document.getElementById("memoryGameArena")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
     timerInterval = setInterval(() => {
       if (!isPlaying) return;

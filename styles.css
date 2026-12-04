@@ -6161,3 +6161,152 @@ code {
     padding: 7px 12px;
   }
 }
+
+
+/* Square Streak Calendar & Month Navigation */
+.streak-cal-nav {
+  max-width: 460px;
+  margin: 4px auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.streak-month-btn {
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.streak-month-btn:hover {
+  border-color: #f97316;
+  color: #fff;
+  background: rgba(249, 115, 22, 0.18);
+}
+
+.streak-month-label {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #f8fafc;
+  text-align: center;
+}
+
+.streak-cal-board {
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+.streak-day-cell {
+  aspect-ratio: 1 / 1;
+  min-height: 0;
+  justify-content: space-between;
+  padding: 6px 4px 5px;
+}
+
+.streak-day-icon {
+  font-size: 1.15rem;
+  margin: auto 0;
+}
+
+.streak-day-num {
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+
+/* Compact No-Scroll Memory Card Sizes (Desktop & Mobile) */
+.memory-board-wrap {
+  min-height: 260px;
+}
+
+.memory-grid.level-easy {
+  max-width: 640px;
+  margin: 0 auto;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.memory-grid.level-medium {
+  max-width: 740px;
+  margin: 0 auto;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.memory-grid.level-hard {
+  max-width: 820px;
+  margin: 0 auto;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+}
+
+.memory-grid .memory-card {
+  aspect-ratio: auto;
+  height: clamp(102px, 14vh, 130px);
+}
+
+.memory-grid.level-medium .memory-card {
+  height: clamp(88px, 12vh, 112px);
+}
+
+.memory-grid.level-hard .memory-card {
+  height: clamp(74px, 10vh, 96px);
+}
+
+.memory-card-front .el-sym {
+  font-size: clamp(1.05rem, 1.5vw, 1.35rem);
+}
+
+.memory-card-front .el-name {
+  font-size: clamp(0.66rem, 0.8vw, 0.78rem);
+}
+
+.memory-card-front .el-sub {
+  font-size: clamp(0.58rem, 0.7vw, 0.66rem);
+}
+
+@media (max-width: 768px) {
+  .memory-grid.level-easy {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .memory-grid.level-medium {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+  }
+
+  .memory-grid.level-hard {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+  }
+
+  .memory-grid.level-easy .memory-card {
+    height: clamp(78px, 14.5vh, 98px);
+  }
+
+  .memory-grid.level-medium .memory-card {
+    height: clamp(64px, 11.5vh, 82px);
+  }
+
+  .memory-grid.level-hard .memory-card {
+    height: clamp(54px, 9.5vh, 70px);
+  }
+
+  .memory-card-tag {
+    display: none;
+  }
+}

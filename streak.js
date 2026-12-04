@@ -8,6 +8,10 @@
   const SESSION_KEY = "tracuunguyento_session_v1";
   const MIN_STREAK_DAYS = 3;
 
+  const initNow = new Date();
+  let viewYear = initNow.getFullYear();
+  let viewMonth = initNow.getMonth();
+
   function getPlayerId() {
     try {
       const raw = localStorage.getItem(SESSION_KEY);
@@ -149,16 +153,22 @@
       }
     }
 
-    // 3. Calendar grid (Tháng hiện tại)
+    // 3. Calendar grid (theo viewYear, viewMonth)
+    const monthLabel = document.getElementById("streakMonthLabel");
+    if (monthLabel) {
+      monthLabel.textContent = `THÁNG ${viewMonth + 1} - ${viewYear}`;
+    }
+
     const grid = document.getElementById("streakCalGrid");
     if (!grid) return;
 
     const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const todayDate = now.getDate();
-    const firstDay = new Date(year, month, 1);
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth();
+    const curDay = now.getDate();
+
+    const firstDay = new Date(viewYear, viewMonth, 1);
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     // Monday = 0 .. Sunday = 6
     const startOffset = (firstDay.getDay() + 6) % 7;
 
@@ -168,10 +178,12 @@
     }
 
     for (let day = 1; day <= daysInMonth; day++) {
-      const key = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const key = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
       const isLitDay = st.completedSet.has(key);
-      const isPastMissed = day < todayDate && !isLitDay;
-      const isToday = day === todayDate;
+      const isPastMonth = viewYear < curYear || (viewYear === curYear && viewMonth < curMonth);
+      const isSameMonth = viewYear === curYear && viewMonth === curMonth;
+      const isPastMissed = (isPastMonth || (isSameMonth && day < curDay)) && !isLitDay;
+      const isToday = isSameMonth && day === curDay;
 
       let cls = "streak-day-cell";
       let icon = "";
@@ -189,9 +201,9 @@
       }
 
       html += `
-        <div class="${cls}" title="Ngày ${day}/${month + 1}/${year}">
-          <span class="streak-day-num">${day}</span>
+        <div class="${cls}" title="Ngày ${day}/${viewMonth + 1}/${viewYear}">
           ${icon}
+          <span class="streak-day-num">${day}</span>
         </div>
       `;
     }
@@ -301,6 +313,24 @@
     });
 
     document.getElementById("closeStreakPopupBtn")?.addEventListener("click", hideMiniPopup);
+
+    document.getElementById("streakPrevMonthBtn")?.addEventListener("click", () => {
+      viewMonth -= 1;
+      if (viewMonth < 0) {
+        viewMonth = 11;
+        viewYear -= 1;
+      }
+      renderStreakUI();
+    });
+
+    document.getElementById("streakNextMonthBtn")?.addEventListener("click", () => {
+      viewMonth += 1;
+      if (viewMonth > 11) {
+        viewMonth = 0;
+        viewYear += 1;
+      }
+      renderStreakUI();
+    });
 
     window.addEventListener("ntvt-auth-changed", () => {
       renderStreakUI();
