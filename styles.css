@@ -6094,3 +6094,70 @@ code {
     min-height: 40px;
   }
 }
+
+
+/* =========================================================
+   HEADER COMPACT STREAK PILL (DESKTOP & MOBILE)
+   ========================================================= */
+.header-streak-pill {
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.92);
+  color: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 800;
+  padding: 7px 13px;
+  border-radius: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.header-streak-pill.gray {
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+.header-streak-pill.gray .header-streak-num {
+  color: #94a3b8;
+}
+
+.header-streak-pill.lit {
+  border-color: rgba(249, 115, 22, 0.65);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.16), rgba(249, 115, 22, 0.14));
+  color: #fdba74;
+  box-shadow: 0 0 14px rgba(249, 115, 22, 0.28);
+}
+
+.header-streak-pill.lit .header-streak-num {
+  color: #fb923c;
+}
+
+.header-streak-pill:hover {
+  transform: translateY(-1px);
+  border-color: #f97316;
+}
+
+@media (max-width: 980px) {
+  .header-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .header-actions .mode-switch-group {
+    order: 1;
+    width: auto;
+    flex: 1;
+  }
+
+  .header-actions .header-streak-pill {
+    order: 2;
+    padding: 7px 12px;
+  }
+}

@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261204n" />
+  <link rel="stylesheet" href="styles.css?v=20261204p" />
 </head>
 <body>
   <!-- Ambient Cosmic Background -->
@@ -63,6 +63,12 @@
       </div>
 
       <div class="header-actions">
+        <!-- Compact Header Streak Pill (Flame + Days) -->
+        <button type="button" class="header-streak-pill gray" id="headerStreakPill" title="Chuỗi học tập (Nhấn để xem chi tiết)">
+          <span class="streak-flame-icon gray" id="headerStreakFlame">🔥</span>
+          <span class="header-streak-num" id="headerStreakNum">0</span>
+        </button>
+
         <!-- Scope Switcher: 108 vs 118 -->
         <div class="mode-switch-group" role="group" aria-label="Phạm vi nguyên tố">
           <button type="button" class="mode-btn" data-limit="108" id="btnLimit108" title="Hiển thị 108 nguyên tố hóa học (Từ H đến Hassi - Hs)">
@@ -1145,7 +1151,7 @@
   <script src="auth.js?v=20261204k"></script>
   <script src="solubility.js?v=20261204k"></script>
   <script src="games.js?v=20261204n"></script>
-  <script src="streak.js?v=20261204n"></script>
+  <script src="streak.js?v=20261204p"></script>
   <script src="game_balance.js?v=20261204n"></script>
   <script src="game_quiz.js?v=20261204n"></script>
   <script src="app.js?v=20261204j"></script>

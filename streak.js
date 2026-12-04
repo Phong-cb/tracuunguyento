@@ -80,6 +80,22 @@
     const playerId = getPlayerId();
     const st = computeStreakState(playerId);
 
+    // 0. Compact Header Streak Pill (Desktop & Mobile)
+    const hPill = document.getElementById("headerStreakPill");
+    const hFlame = document.getElementById("headerStreakFlame");
+    const hNum = document.getElementById("headerStreakNum");
+    if (hPill) {
+      hPill.classList.toggle("lit", st.isLitNow);
+      hPill.classList.toggle("gray", !st.isLitNow);
+    }
+    if (hFlame) {
+      hFlame.classList.toggle("lit", st.isLitNow);
+      hFlame.classList.toggle("gray", !st.isLitNow);
+    }
+    if (hNum) {
+      hNum.textContent = String(st.count);
+    }
+
     // 1. Trigger pill & Corner badge
     const trigFlame = document.getElementById("streakTriggerFlame");
     const trigText = document.getElementById("streakTriggerText");
@@ -195,6 +211,61 @@
     if (popup) popup.hidden = true;
   }
 
+  function saveStreakToFirestore(playerId, datesArray) {
+    if (!playerId || playerId === "guest_local") return;
+    if (typeof window.firebase === "undefined" || typeof window.firebase.firestore !== "function") return;
+    try {
+      const db = window.firebase.firestore();
+      db.collection("streaks")
+        .doc(playerId)
+        .set(
+          {
+            playerId,
+            completedDates: datesArray,
+            updatedAt: new Date().toISOString()
+          },
+          { merge: true }
+        )
+        .catch(() => {});
+    } catch {
+      // Ignore Firestore error
+    }
+  }
+
+  function syncStreakFromFirestore() {
+    const playerId = getPlayerId();
+    if (!playerId || playerId === "guest_local") return;
+    if (typeof window.firebase === "undefined" || typeof window.firebase.firestore !== "function") return;
+    try {
+      const db = window.firebase.firestore();
+      db.collection("streaks")
+        .doc(playerId)
+        .get()
+        .then((snap) => {
+          if (!snap.exists) return;
+          const remoteDates = Array.isArray(snap.data()?.completedDates) ? snap.data().completedDates : [];
+          if (remoteDates.length === 0) return;
+
+          const map = loadAllStreaks();
+          const localDates = Array.isArray(map[playerId]) ? map[playerId] : [];
+          const mergedSet = new Set([...localDates, ...remoteDates]);
+          const mergedArr = Array.from(mergedSet).sort();
+
+          if (mergedArr.length !== localDates.length) {
+            map[playerId] = mergedArr;
+            saveAllStreaks(map);
+            renderStreakUI();
+          }
+          if (mergedArr.length > remoteDates.length) {
+            saveStreakToFirestore(playerId, mergedArr);
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // Ignore Firestore error
+    }
+  }
+
   function recordTodayCompletion() {
     const playerId = getPlayerId();
     const map = loadAllStreaks();
@@ -205,6 +276,7 @@
       map[playerId] = arr;
       saveAllStreaks(map);
     }
+    saveStreakToFirestore(playerId, map[playerId] || arr);
     renderStreakUI();
     showMiniPopup();
   }
@@ -222,9 +294,18 @@
       else hideMiniPopup();
     });
 
+    document.getElementById("headerStreakPill")?.addEventListener("click", () => {
+      const popup = document.getElementById("streakMiniPopup");
+      if (popup?.hidden) showMiniPopup();
+      else hideMiniPopup();
+    });
+
     document.getElementById("closeStreakPopupBtn")?.addEventListener("click", hideMiniPopup);
 
-    window.addEventListener("ntvt-auth-changed", renderStreakUI);
+    window.addEventListener("ntvt-auth-changed", () => {
+      renderStreakUI();
+      syncStreakFromFirestore();
+    });
     window.addEventListener("storage", renderStreakUI);
 
     // Tự động kiểm tra qua 12h00 đêm mỗi 30 giây
@@ -238,6 +319,7 @@
     }, 30000);
 
     renderStreakUI();
+    syncStreakFromFirestore();
   }
 
   document.addEventListener("DOMContentLoaded", initStreak);
