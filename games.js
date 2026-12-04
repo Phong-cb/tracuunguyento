@@ -17,6 +17,11 @@
 
   let currentLevel = "easy";
   let currentLbFilter = "all";
+  let remoteLeaderboardEntries = [];
+  let isFirestoreLive = false;
+  let fbDb = null;
+  let lbUnsubscribe = null;
+  let lbFiveMinTimer = null;
   let cards = [];
   let flippedIndices = [];
   let isLocked = false;
@@ -25,6 +30,109 @@
   let matchedPairs = 0;
   let remainingSeconds = LEVELS.easy.timeLimit;
   let timerInterval = null;
+
+  // =========================================================
+  // WEB AUDIO API SOUND & BACKGROUND MUSIC ENGINE
+  // =========================================================
+  let audioCtx = null;
+  let soundEnabled = true;
+  let bgMusicTimer = null;
+  let bgStep = 0;
+
+  function ensureAudioCtx() {
+    if (!soundEnabled) return null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type = "sine", gainVal = 0.12, delay = 0) {
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function playCorrectSound() {
+    playTone(523.25, 0.12, "triangle", 0.16, 0);     // C5
+    playTone(659.25, 0.14, "triangle", 0.16, 0.08);  // E5
+    playTone(783.99, 0.22, "triangle", 0.18, 0.16);  // G5
+  }
+
+  function playFailSound() {
+    playTone(240, 0.14, "sawtooth", 0.09, 0);
+    playTone(175, 0.22, "sawtooth", 0.09, 0.11);
+  }
+
+  function playCelebrationSound() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      playTone(f, 0.22, "triangle", 0.18, i * 0.09);
+    });
+    // Victory chord
+    playTone(523.25, 0.55, "sine", 0.12, 0.38);
+    playTone(659.25, 0.55, "sine", 0.12, 0.38);
+    playTone(783.99, 0.55, "sine", 0.12, 0.38);
+    playTone(1046.5, 0.65, "triangle", 0.16, 0.38);
+  }
+
+  function startBgMusic() {
+    stopBgMusic();
+    if (!soundEnabled) return;
+    ensureAudioCtx();
+    // Cheerful educational pentatonic loop
+    const melody = [523.25, 659.25, 587.33, 783.99, 659.25, 880.0, 783.99, 659.25];
+    const bass = [130.81, 130.81, 146.83, 196.0, 130.81, 164.81, 196.0, 130.81];
+    bgStep = 0;
+
+    bgMusicTimer = setInterval(() => {
+      if (!isPlaying || !soundEnabled) return;
+      const idx = bgStep % melody.length;
+      playTone(melody[idx], 0.22, "sine", 0.045, 0);
+      if (idx % 2 === 0) {
+        playTone(bass[idx], 0.35, "triangle", 0.035, 0);
+      }
+      bgStep += 1;
+    }, 380);
+  }
+
+  function stopBgMusic() {
+    if (bgMusicTimer) {
+      clearInterval(bgMusicTimer);
+      bgMusicTimer = null;
+    }
+  }
+
+  window.ChemLabAudio = {
+    playCorrect: playCorrectSound,
+    playFail: playFailSound,
+    playCelebration: playCelebrationSound,
+    isEnabled: () => soundEnabled,
+    toggle: () => {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById("gameSoundToggleBtn");
+      if (btn) {
+        btn.classList.toggle("active", soundEnabled);
+        btn.textContent = soundEnabled ? "🔊 Âm thanh: Bật" : "🔇 Âm thanh: Tắt";
+      }
+      if (!soundEnabled) stopBgMusic();
+      return soundEnabled;
+    }
+  };
 
   function getActiveAccount() {
     try {
@@ -105,6 +213,106 @@
     localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(entries));
   }
 
+  function setLeaderboardBadge(live, reason = "") {
+    const badge = document.getElementById("lbLiveBadge");
+    if (!badge) return;
+    if (live) {
+      badge.textContent = "● Trực tiếp";
+      badge.classList.remove("local");
+      badge.title = "Đang đồng bộ liên tục theo thời gian thực & mỗi 5 phút giữa tất cả người chơi";
+    } else {
+      badge.textContent = "Cục bộ";
+      badge.classList.add("local");
+      badge.title = reason || "Đang dùng bảng xếp hạng cục bộ (Bật Cloud Firestore để đồng bộ nhiều người chơi)";
+    }
+  }
+
+  function mergeLeaderboardSources() {
+    const localEntries = loadLeaderboard();
+    if (!isFirestoreLive || remoteLeaderboardEntries.length === 0) {
+      return localEntries;
+    }
+    const merged = new Map();
+    localEntries.forEach((e) => merged.set(`${e.playerId}_${e.level}`, e));
+    remoteLeaderboardEntries.forEach((e) => {
+      const k = `${e.playerId}_${e.level}`;
+      const existing = merged.get(k);
+      if (!existing || e.bestScore >= existing.bestScore) {
+        merged.set(k, e);
+      }
+    });
+    return Array.from(merged.values());
+  }
+
+  function initFirestoreLeaderboard() {
+    if (typeof window.firebase === "undefined" || typeof window.firebase.firestore !== "function") {
+      setLeaderboardBadge(false);
+      return;
+    }
+    try {
+      fbDb = window.firebase.firestore();
+    } catch {
+      setLeaderboardBadge(false);
+      return;
+    }
+
+    const subscribe = () => {
+      if (!fbDb) return;
+      if (lbUnsubscribe) {
+        lbUnsubscribe();
+        lbUnsubscribe = null;
+      }
+      lbUnsubscribe = fbDb
+        .collection("leaderboard")
+        .orderBy("bestScore", "desc")
+        .limit(100)
+        .onSnapshot(
+          (snap) => {
+            const list = [];
+            snap.forEach((doc) => {
+              const d = doc.data();
+              if (d && typeof d.bestScore === "number") {
+                list.push(d);
+              }
+            });
+            remoteLeaderboardEntries = list;
+            isFirestoreLive = true;
+            setLeaderboardBadge(true);
+            renderLeaderboard();
+          },
+          () => {
+            isFirestoreLive = false;
+            setLeaderboardBadge(false, "Cần bật Cloud Firestore (Test mode) trong Firebase Console để đồng bộ công khai");
+          }
+        );
+    };
+
+    subscribe();
+
+    // Dự phòng làm mới định kỳ mỗi 5 phút
+    if (lbFiveMinTimer) clearInterval(lbFiveMinTimer);
+    lbFiveMinTimer = setInterval(() => {
+      if (!fbDb) return;
+      fbDb
+        .collection("leaderboard")
+        .orderBy("bestScore", "desc")
+        .limit(100)
+        .get()
+        .then((snap) => {
+          const list = [];
+          snap.forEach((doc) => {
+            const d = doc.data();
+            if (d && typeof d.bestScore === "number") list.push(d);
+          });
+          remoteLeaderboardEntries = list;
+          isFirestoreLive = true;
+          setLeaderboardBadge(true);
+          renderLeaderboard();
+        })
+        .catch(() => {});
+    }, 5 * 60 * 1000);
+  }
+
   function upsertLeaderboardEntry(player, levelKey, totalScore, matchScore, timeBonus, timeRemaining) {
     const entries = loadLeaderboard();
     const idx = entries.findIndex(
@@ -127,7 +335,6 @@
       if (totalScore >= entries[idx].bestScore) {
         entries[idx] = record;
       } else {
-        // Keep highest score, just refresh name if changed
         entries[idx].playerName = player.playerName;
       }
     } else {
@@ -136,6 +343,22 @@
 
     entries.sort((a, b) => b.bestScore - a.bestScore || b.timeRemaining - a.timeRemaining);
     saveLeaderboard(entries);
+
+    // Đồng bộ lên Cloud Firestore để tất cả người chơi khác đều thấy
+    if (fbDb) {
+      const docId = `${player.playerId}_${levelKey}`;
+      const docRef = fbDb.collection("leaderboard").doc(docId);
+      docRef
+        .get()
+        .then((snap) => {
+          const prevBest = snap.exists ? Number(snap.data()?.bestScore || 0) : 0;
+          if (totalScore >= prevBest) {
+            return docRef.set(record, { merge: true });
+          }
+          return null;
+        })
+        .catch(() => {});
+    }
   }
 
   function formatMMSS(sec) {
@@ -205,7 +428,8 @@
     const listEl = document.getElementById("leaderboardList");
     if (!listEl) return;
 
-    const allEntries = loadLeaderboard();
+    const currentPlayer = getPlayerIdentity();
+    const allEntries = mergeLeaderboardSources();
     const filtered = (
       currentLbFilter === "all"
         ? allEntries
@@ -213,7 +437,7 @@
     )
       .slice()
       .sort((a, b) => b.bestScore - a.bestScore || b.timeRemaining - a.timeRemaining)
-      .slice(0, 20);
+      .slice(0, 30);
 
     if (filtered.length === 0) {
       listEl.innerHTML = `<div class="lb-empty">Chưa có điểm nào được ghi nhận ở mục này. Hãy hoàn thành 1 ván để lên bảng xếp hạng!</div>`;
@@ -232,14 +456,15 @@
       .map((entry, idx) => {
         const rank = idx + 1;
         const rankClass = rank <= 3 ? `top-${rank}` : "";
+        const isMe = entry.playerId === currentPlayer.playerId;
         const lvlLabel = LEVELS[entry.level]?.label || entry.level;
         const pLabel = providerLabels[entry.provider] || entry.provider;
         return `
-          <div class="lb-row ${rankClass}">
+          <div class="lb-row ${rankClass} ${isMe ? "is-me" : ""}">
             <div class="lb-left">
               <span class="lb-rank">#${rank}</span>
               <div class="lb-info">
-                <strong>${escapeHtml(entry.playerName)}</strong>
+                <strong>${escapeHtml(entry.playerName)}${isMe ? " (Bạn)" : ""}</strong>
                 <small>${escapeHtml(lvlLabel)} • ${escapeHtml(pLabel)} • +${entry.timeBonus}đ thưởng</small>
               </div>
             </div>
@@ -319,6 +544,7 @@
 
     renderCards();
     updateHUD();
+    startBgMusic();
 
     timerInterval = setInterval(() => {
       if (!isPlaying) return;
@@ -401,6 +627,7 @@
 
     const isMatch = c1.number === c2.number && c1.type !== c2.type;
     if (isMatch) {
+      playCorrectSound();
       score += 30;
       matchedPairs += 1;
       c1.matched = true;
@@ -418,6 +645,7 @@
         }
       }, 360);
     } else {
+      playFailSound();
       el1?.classList.add("wrong");
       el2?.classList.add("wrong");
       setTimeout(() => {
@@ -432,6 +660,12 @@
   function finishGame(completedInTime) {
     isPlaying = false;
     stopTimer();
+    stopBgMusic();
+    if (completedInTime) {
+      playCelebrationSound();
+    } else {
+      playFailSound();
+    }
 
     const lvl = LEVELS[currentLevel];
     const matchScore = score;
@@ -468,6 +702,7 @@
   function selectLevel(levelKey) {
     if (!LEVELS[levelKey]) return;
     stopTimer();
+    stopBgMusic();
     isPlaying = false;
     currentLevel = levelKey;
     score = 0;
@@ -493,7 +728,30 @@
     renderStartOverlay();
   }
 
+  function switchActiveGame(target) {
+    const arenas = {
+      memory: document.getElementById("memoryGameArena"),
+      balance: document.getElementById("balanceGameArena"),
+      quiz: document.getElementById("quizGameArena")
+    };
+    Object.entries(arenas).forEach(([key, el]) => {
+      if (el) el.hidden = key !== target;
+    });
+    document.querySelectorAll(".game-hub-card[data-game-target]").forEach((card) => {
+      card.classList.toggle("active", card.getAttribute("data-game-target") === target);
+    });
+    if (target !== "memory") {
+      stopBgMusic();
+    }
+  }
+
   function initGames() {
+    document.querySelectorAll(".game-hub-card[data-game-target]").forEach((card) => {
+      card.addEventListener("click", () => {
+        switchActiveGame(card.getAttribute("data-game-target"));
+      });
+    });
+
     document.querySelectorAll(".game-lvl-btn[data-level]").forEach((btn) => {
       btn.addEventListener("click", () => {
         selectLevel(btn.getAttribute("data-level"));
@@ -503,6 +761,18 @@
     document.getElementById("gameStartBtn")?.addEventListener("click", startGame);
     document.getElementById("gameRestartBtn")?.addEventListener("click", startGame);
     document.getElementById("memoryOverlayStartBtn")?.addEventListener("click", startGame);
+
+    const soundBtn = document.getElementById("gameSoundToggleBtn");
+    soundBtn?.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.classList.toggle("active", soundEnabled);
+      soundBtn.textContent = soundEnabled ? "🔊 Âm thanh: Bật" : "🔇 Âm thanh: Tắt";
+      if (!soundEnabled) {
+        stopBgMusic();
+      } else if (isPlaying) {
+        startBgMusic();
+      }
+    });
 
     document.querySelectorAll(".lb-tab[data-lb-level]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -540,6 +810,7 @@
     updateHUD();
     renderLeaderboard();
     renderStartOverlay();
+    initFirestoreLeaderboard();
   }
 
   document.addEventListener("DOMContentLoaded", initGames);
