@@ -3649,28 +3649,41 @@ code {
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
 }
 
-.auth-social-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+.auth-social-stack {
+  display: flex;
+  flex-direction: column;
   gap: 9px;
 }
 
 .auth-provider-btn {
   appearance: none;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  background: rgba(15, 23, 42, 0.78);
+  width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.85);
   color: #f1f5f9;
   font-family: var(--font-sans);
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   font-weight: 600;
-  padding: 10px 12px;
+  padding: 11px 14px;
   border-radius: 11px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   transition: all 0.2s ease;
+}
+
+.auth-provider-btn.provider-google {
+  background: #ffffff;
+  color: #1f1f1f;
+  border-color: #e2e8f0;
+}
+
+.auth-provider-btn.provider-google:hover {
+  background: #f8fafc;
+  border-color: #ffffff;
+  box-shadow: 0 6px 18px rgba(255, 255, 255, 0.16);
 }
 
 .auth-provider-btn:hover {

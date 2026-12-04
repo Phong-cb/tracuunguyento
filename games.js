@@ -223,7 +223,6 @@
     const providerLabels = {
       email: "E-mail",
       google: "Google",
-      microsoft: "Microsoft",
       github: "GitHub",
       facebook: "Facebook",
       guest: "Khách"
