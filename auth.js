@@ -105,18 +105,21 @@
     if (!fbUser) return null;
     const provider = mapFirebaseProvider(fbUser);
     const email = fbUser.email || `${fbUser.uid}@${provider}.local`;
-    const name = fbUser.displayName || email.split("@")[0] || "Người dùng";
+    const defaultName = fbUser.displayName || email.split("@")[0] || "Người dùng";
     const now = new Date().toISOString();
 
     const users = loadUsers();
     const idx = users.findIndex((u) => u.id === fbUser.uid);
+    const prev = idx !== -1 ? users[idx] : null;
     const record = {
       id: fbUser.uid,
-      name,
+      name: prev?.customName ? prev.name : defaultName,
+      customName: Boolean(prev?.customName),
       email,
       provider,
-      photoURL: fbUser.photoURL || "",
-      createdAt: idx !== -1 ? users[idx].createdAt : now,
+      photoURL: prev?.customAvatar ? prev.photoURL : (prev?.photoURL || fbUser.photoURL || ""),
+      customAvatar: Boolean(prev?.customAvatar),
+      createdAt: prev ? prev.createdAt : now,
       lastLoginAt: now
     };
 
@@ -130,6 +133,37 @@
     saveSession(record.id);
     return record;
   }
+
+  function applyAvatarToEl(el, name, photoURL, fallbackBg) {
+    if (!el) return;
+    const url = String(photoURL || "").trim();
+    if (url.startsWith("preset:")) {
+      const parts = url.slice(7).split("|");
+      el.innerHTML = escapeHtml(parts[0] || "⚛️");
+      el.style.background = parts[1] || fallbackBg || "#0284c7";
+      return;
+    }
+    if (url.startsWith("data:image") || url.startsWith("http")) {
+      el.innerHTML = `<img src="${escapeHtml(url)}" alt="" />`;
+      el.style.background = "transparent";
+      return;
+    }
+    el.textContent = getInitials(name);
+    el.style.background = fallbackBg || "linear-gradient(135deg, #0284c7, #8b5cf6)";
+  }
+
+  window.renderNtvtAvatarHtml = function (name, photoURL, extraClass = "lb-avatar", fallbackBg = "") {
+    const url = String(photoURL || "").trim();
+    if (url.startsWith("preset:")) {
+      const parts = url.slice(7).split("|");
+      return `<div class="${extraClass}" style="background:${escapeHtml(parts[1] || fallbackBg || "#0284c7")}">${escapeHtml(parts[0] || "⚛️")}</div>`;
+    }
+    if (url.startsWith("data:image") || url.startsWith("http")) {
+      return `<div class="${extraClass}" style="background:transparent"><img src="${escapeHtml(url)}" alt="" /></div>`;
+    }
+    const bg = fallbackBg || "linear-gradient(135deg, #0284c7, #8b5cf6)";
+    return `<div class="${extraClass}" style="background:${bg}">${escapeHtml(getInitials(name))}</div>`;
+  };
 
   function getInitials(name) {
     const clean = (name || "U").trim();
@@ -253,25 +287,33 @@
     const dropProvider = document.getElementById("authDropdownProvider");
 
     if (headerAvatar) {
-      headerAvatar.textContent = initials;
-      headerAvatar.style.background = providerInfo.color;
+      applyAvatarToEl(headerAvatar, user.name, user.photoURL, providerInfo.color);
     }
     if (headerName) headerName.textContent = user.name;
     if (headerProvider) headerProvider.textContent = providerInfo.label;
 
     if (dropAvatar) {
-      dropAvatar.textContent = initials;
-      dropAvatar.style.background = providerInfo.color;
+      applyAvatarToEl(dropAvatar, user.name, user.photoURL, providerInfo.color);
     }
     if (dropName) dropName.textContent = user.name;
     if (dropEmail) dropEmail.textContent = user.email;
     if (dropProvider) dropProvider.textContent = `Đăng nhập qua ${providerInfo.label}`;
   }
 
+  function closeNavDrawerIfOpen() {
+    const drawer = document.getElementById("navDrawer");
+    const backdrop = document.getElementById("navDrawerBackdrop");
+    const hBtn = document.getElementById("hamburgerMenuBtn");
+    if (drawer) drawer.hidden = true;
+    if (backdrop) backdrop.hidden = true;
+    if (hBtn) hBtn.setAttribute("aria-expanded", "false");
+  }
+
   function openAuthModal(defaultTab = "login") {
     const modal = document.getElementById("authModal");
     if (!modal) return;
     closeDropdown();
+    closeNavDrawerIfOpen();
     switchAuthTab(defaultTab);
     setAlert("authAlertBox", "");
     modal.hidden = false;
@@ -369,6 +411,7 @@
       return;
     }
     closeDropdown();
+    closeNavDrawerIfOpen();
     renderProfileModal();
     const modal = document.getElementById("accountProfileModal");
     if (modal) {
@@ -384,20 +427,29 @@
     document.body.style.overflow = "";
   }
 
+  let draftAvatarURL = "";
+
   function renderProfileModal() {
     const current = getCurrentUser();
     if (!current) return;
     const providerInfo = PROVIDERS[current.provider] || PROVIDERS.email;
+    draftAvatarURL = current.photoURL || "";
 
     const avatar = document.getElementById("profileModalAvatar");
     const infoCard = document.getElementById("profileInfoCard");
     const countEl = document.getElementById("savedAccountsCount");
     const listEl = document.getElementById("savedAccountsList");
+    const nameInput = document.getElementById("profileEditName");
 
     if (avatar) {
-      avatar.textContent = getInitials(current.name);
-      avatar.style.background = providerInfo.color;
+      applyAvatarToEl(avatar, current.name, draftAvatarURL, providerInfo.color);
     }
+    if (nameInput) {
+      nameInput.value = current.name;
+    }
+    document.querySelectorAll(".avatar-preset-btn[data-avatar-preset]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-avatar-preset") === draftAvatarURL);
+    });
 
     if (infoCard) {
       infoCard.innerHTML = `
@@ -430,7 +482,7 @@
           return `
             <div class="saved-account-card">
               <div class="saved-account-left">
-                <div class="auth-avatar" style="background:${p.color}">${escapeHtml(getInitials(u.name))}</div>
+                ${window.renderNtvtAvatarHtml(u.name, u.photoURL, "auth-avatar", p.color)}
                 <div class="saved-account-text">
                   <strong>${escapeHtml(u.name)}</strong>
                   <span>${escapeHtml(u.email)} • ${escapeHtml(p.label)}</span>
@@ -575,6 +627,116 @@
       if (e.target.id === "accountProfileModal") closeProfileModal();
     });
 
+    // Chọn Avatar có sẵn
+    document.querySelectorAll(".avatar-preset-btn[data-avatar-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        draftAvatarURL = btn.getAttribute("data-avatar-preset") || "";
+        document.querySelectorAll(".avatar-preset-btn[data-avatar-preset]").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        const current = getCurrentUser();
+        const avatarEl = document.getElementById("profileModalAvatar");
+        if (current && avatarEl) {
+          const pInfo = PROVIDERS[current.provider] || PROVIDERS.email;
+          applyAvatarToEl(avatarEl, document.getElementById("profileEditName")?.value || current.name, draftAvatarURL, pInfo.color);
+        }
+      });
+    });
+
+    // Tải ảnh Avatar từ thiết bị (nén nhỏ 96x96)
+    document.getElementById("profileAvatarFile")?.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 96;
+          canvas.height = 96;
+          const ctx = canvas.getContext("2d");
+          const size = Math.min(img.width, img.height);
+          const sx = (img.width - size) / 2;
+          const sy = (img.height - size) / 2;
+          ctx.drawImage(img, sx, sy, size, size, 0, 0, 96, 96);
+          draftAvatarURL = canvas.toDataURL("image/jpeg", 0.78);
+          document.querySelectorAll(".avatar-preset-btn[data-avatar-preset]").forEach((b) => b.classList.remove("active"));
+          const current = getCurrentUser();
+          const avatarEl = document.getElementById("profileModalAvatar");
+          if (current && avatarEl) {
+            applyAvatarToEl(avatarEl, current.name, draftAvatarURL, "");
+          }
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Lưu đổi tên hiển thị & Avatar + đồng bộ lên Bảng Xếp Hạng
+    document.getElementById("profileEditForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const current = getCurrentUser();
+      if (!current) return;
+      const newName = (document.getElementById("profileEditName")?.value || "").trim();
+      if (newName.length < 2) {
+        showToast("Tên hiển thị phải có ít nhất 2 ký tự.");
+        return;
+      }
+
+      const users = loadUsers();
+      const idx = users.findIndex((u) => u.id === current.id);
+      if (idx !== -1) {
+        users[idx].name = newName;
+        users[idx].customName = true;
+        users[idx].photoURL = draftAvatarURL;
+        users[idx].customAvatar = true;
+        saveUsers(users);
+      }
+
+      if (fbAuth && fbAuth.currentUser) {
+        try {
+          await fbAuth.currentUser.updateProfile({ displayName: newName });
+        } catch {
+          // Ignore Firebase profile error
+        }
+      }
+
+      // Cập nhật tên & avatar trong bảng xếp hạng cục bộ + Cloud Firestore
+      try {
+        const lbKey = "tracuunguyento_leaderboard_v1";
+        const lbRaw = localStorage.getItem(lbKey);
+        const lbList = lbRaw ? JSON.parse(lbRaw) : [];
+        if (Array.isArray(lbList)) {
+          let changed = false;
+          lbList.forEach((entry) => {
+            if (entry.playerId === current.id) {
+              entry.playerName = newName;
+              entry.playerAvatar = draftAvatarURL;
+              changed = true;
+            }
+          });
+          if (changed) localStorage.setItem(lbKey, JSON.stringify(lbList));
+        }
+
+        if (typeof window.firebase !== "undefined" && typeof window.firebase.firestore === "function") {
+          const db = window.firebase.firestore();
+          const snap = await db.collection("leaderboard").where("playerId", "==", current.id).get();
+          const updates = [];
+          snap.forEach((doc) => {
+            updates.push(doc.ref.set({ playerName: newName, playerAvatar: draftAvatarURL }, { merge: true }));
+          });
+          await Promise.all(updates);
+        }
+      } catch {
+        // Ignore leaderboard sync error
+      }
+
+      updateHeaderUI();
+      renderProfileModal();
+      window.dispatchEvent(new Event("ntvt-auth-changed"));
+      showToast("Đã cập nhật tên hiển thị và Avatar!");
+    });
+
     document.getElementById("profileAddAnotherBtn")?.addEventListener("click", () => {
       closeProfileModal();
       openAuthModal("login");
@@ -586,6 +748,7 @@
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeDropdown();
+        closeNavDrawerIfOpen();
         closeAuthModal();
         closeProfileModal();
       }

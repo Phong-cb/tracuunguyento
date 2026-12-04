@@ -1097,6 +1097,13 @@
           board.querySelectorAll(".el-tile.selected-tile").forEach((n) => n.classList.remove("selected-tile"));
           tile.classList.add("selected-tile");
           renderSpotlight(el);
+          showTileHover3D(tile, el, color);
+        }
+      });
+
+      tile.addEventListener("mouseleave", () => {
+        if (window.matchMedia("(hover: hover)").matches) {
+          hideTileHover3D();
         }
       });
 
@@ -1115,6 +1122,12 @@
 
       board.appendChild(tile);
     });
+
+    if (!board.dataset.hover3dBound) {
+      board.dataset.hover3dBound = "1";
+      board.addEventListener("mouseleave", hideTileHover3D);
+      window.addEventListener("scroll", hideTileHover3D, { passive: true });
+    }
 
     // Render Lưới Thẻ Gọn (Mobile Cards Submode)
     if (compactGrid && isCardsSubmode) {
@@ -2283,7 +2296,7 @@
     const mobBottomNav = document.getElementById("mobileBottomNav") || document.querySelector(".mobile-bottom-nav");
     const mobNavGlider = document.getElementById("mobNavGlider");
     const desktopNavGlider = document.getElementById("desktopNavGlider");
-    const MOB_VIEW_ORDER = ["table", "gallery", "qrcodes", "model3d", "compare", "solubility", "games"];
+    const MOB_VIEW_ORDER = ["table", "compare", "model3d", "solubility", "games"];
     let gliderTimer = null;
 
     function syncNavGliders(animateStretch = false) {
@@ -2369,11 +2382,41 @@
       triggerViewSlide(sectionMap[view], slideDir);
     }
 
+    // Menu 3 gạch ngang bên trái (Navigation Drawer)
+    const hamburgerBtn = document.getElementById("hamburgerMenuBtn");
+    const closeDrawerBtn = document.getElementById("closeNavDrawerBtn");
+    const navDrawer = document.getElementById("navDrawer");
+    const navDrawerBackdrop = document.getElementById("navDrawerBackdrop");
+
+    function openNavDrawer() {
+      if (!navDrawer || !navDrawerBackdrop) return;
+      navDrawer.hidden = false;
+      navDrawerBackdrop.hidden = false;
+      hamburgerBtn?.setAttribute("aria-expanded", "true");
+    }
+
+    function closeNavDrawer() {
+      if (!navDrawer || !navDrawerBackdrop) return;
+      navDrawer.hidden = true;
+      navDrawerBackdrop.hidden = true;
+      hamburgerBtn?.setAttribute("aria-expanded", "false");
+    }
+
+    hamburgerBtn?.addEventListener("click", () => {
+      if (navDrawer?.hidden) openNavDrawer();
+      else closeNavDrawer();
+    });
+    closeDrawerBtn?.addEventListener("click", closeNavDrawer);
+    navDrawerBackdrop?.addEventListener("click", closeNavDrawer);
+
     viewButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const view = btn.getAttribute("data-view");
         const isMob = btn.classList.contains("mob-nav-item");
         activateView(view, isMob);
+        if (btn.classList.contains("drawer-nav-item")) {
+          closeNavDrawer();
+        }
       });
     });
 
@@ -2603,6 +2646,81 @@
         }
       }
     });
+  }
+
+  let hover3dTimer = null;
+  let hover3dHideTimer = null;
+
+  function getHover3DPopover() {
+    let pop = document.getElementById("tileHover3DPreview");
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.id = "tileHover3DPreview";
+      pop.className = "tile-hover-3d-popover";
+      pop.setAttribute("aria-hidden", "true");
+      pop.hidden = true;
+      pop.innerHTML = `
+        <div class="mini-atom-fallback">
+          <div class="mini-atom-ring" style="--r-deg:0deg"></div>
+          <div class="mini-atom-ring r2" style="--r-deg:60deg"></div>
+          <div class="mini-atom-ring r3" style="--r-deg:120deg"></div>
+          <div class="mini-atom-core"></div>
+        </div>
+        <model-viewer
+          id="tileHoverModelViewer"
+          auto-rotate
+          rotation-per-second="48deg"
+          camera-controls="false"
+          interaction-prompt="none"
+          disable-zoom
+          loading="eager"
+        ></model-viewer>
+      `;
+      document.body.appendChild(pop);
+    }
+    return pop;
+  }
+
+  function showTileHover3D(tile, el, color) {
+    clearTimeout(hover3dHideTimer);
+    clearTimeout(hover3dTimer);
+    const pop = getHover3DPopover();
+    const rect = tile.getBoundingClientRect();
+    const centerX = Math.max(60, Math.min(window.innerWidth - 60, rect.left + rect.width / 2));
+    const topY = Math.max(108, rect.top - 10);
+
+    pop.style.setProperty("--el-color", color || "#38bdf8");
+    pop.style.left = `${centerX}px`;
+    pop.style.top = `${topY}px`;
+    pop.hidden = false;
+
+    const mv = pop.querySelector("#tileHoverModelViewer");
+    if (mv) {
+      if (el.model_3d_url) {
+        if (mv.getAttribute("src") !== el.model_3d_url) {
+          mv.setAttribute("src", el.model_3d_url);
+        }
+        mv.style.display = "block";
+      } else {
+        mv.style.display = "none";
+      }
+    }
+
+    requestAnimationFrame(() => {
+      pop.classList.add("visible");
+    });
+  }
+
+  function hideTileHover3D() {
+    clearTimeout(hover3dTimer);
+    const pop = document.getElementById("tileHover3DPreview");
+    if (!pop) return;
+    pop.classList.remove("visible");
+    hover3dHideTimer = setTimeout(() => {
+      if (!pop.classList.contains("visible")) {
+        pop.hidden = true;
+      }
+    }, 200);
   }
 
   // Khởi chạy khi DOM sẵn sàng

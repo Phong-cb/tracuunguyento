@@ -185,6 +185,212 @@
     }
   ];
 
+  // =========================================================
+  // HỆ THỐNG TỰ SINH PHƯƠNG TRÌNH HÓA HỌC (150+ PHƯƠNG TRÌNH)
+  // =========================================================
+  function gcd(a, b) {
+    return b === 0 ? a : gcd(b, a % b);
+  }
+
+  function lcm(a, b) {
+    return (a * b) / gcd(a, b);
+  }
+
+  function subNum(n) {
+    const map = { "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉" };
+    return String(n).replace(/[0-9]/g, (d) => map[d] || d);
+  }
+
+  function buildMetalOxideFormula(sym, val) {
+    if (val === 1) return `${sym}₂O`;
+    if (val === 2) return `${sym}O`;
+    return `${sym}₂O${subNum(val)}`;
+  }
+
+  function buildDynamicEquations() {
+    const list = [];
+
+    // 1. Kim loại / Phi kim + O2 -> Oxit
+    const oxideTargets = [
+      { sym: "Li", val: 1, col: "#e2e8f0" },
+      { sym: "Na", val: 1, col: "#fcd34d" },
+      { sym: "K", val: 1, col: "#c084fc" },
+      { sym: "Mg", val: 2, col: "#f8fafc" },
+      { sym: "Ca", val: 2, col: "#f1f5f9" },
+      { sym: "Ba", val: 2, col: "#cbd5e1" },
+      { sym: "Zn", val: 2, col: "#94a3b8" },
+      { sym: "Cu", val: 2, col: "#38bdf8" }
+    ];
+    oxideTargets.forEach((m) => {
+      const oCount = lcm(2, m.val === 2 ? 1 : 1);
+      let cM, cO2, cOx;
+      if (m.val === 1) { cM = 4; cO2 = 1; cOx = 2; }
+      else if (m.val === 2) { cM = 2; cO2 = 1; cOx = 2; }
+      else { cM = 4; cO2 = 3; cOx = 2; }
+      const oxF = buildMetalOxideFormula(m.sym, m.val);
+      const oxAtoms = m.val === 1 ? { [m.sym]: 2, O: 1 } : m.val === 2 ? { [m.sym]: 1, O: 1 } : { [m.sym]: 2, O: m.val };
+      list.push({
+        id: `dyn_ox_${m.sym}`, level: "basic",
+        reactants: [{ f: m.sym, a: { [m.sym]: 1 } }, { f: "O₂", a: { O: 2 } }],
+        products: [{ f: oxF, a: oxAtoms }],
+        ans: [cM, cO2, cOx], color: m.col,
+        exp: `${cM}${m.sym} + ${cO2 === 1 ? "" : cO2}O₂ → ${cOx}${oxF} (bảo toàn số nguyên tử ${m.sym} và O).`
+      });
+    });
+
+    // 2. Kim loại + Cl2 / Br2 -> Muối halogenua
+    const halTargets = [
+      { sym: "Na", val: 1 }, { sym: "K", val: 1 }, { sym: "Li", val: 1 },
+      { sym: "Mg", val: 2 }, { sym: "Ca", val: 2 }, { sym: "Zn", val: 2 },
+      { sym: "Cu", val: 2 }, { sym: "Al", val: 3 }
+    ];
+    ["Cl", "Br"].forEach((hal) => {
+      halTargets.forEach((m) => {
+        const saltF = m.val === 1 ? `${m.sym}${hal}` : `${m.sym}${hal}${subNum(m.val)}`;
+        const ans = m.val === 1 ? [2, 1, 2] : m.val === 2 ? [1, 1, 1] : [2, 3, 2];
+        list.push({
+          id: `dyn_${hal}_${m.sym}`, level: "basic",
+          reactants: [{ f: m.sym, a: { [m.sym]: 1 } }, { f: `${hal}₂`, a: { [hal]: 2 } }],
+          products: [{ f: saltF, a: { [m.sym]: 1, [hal]: m.val } }],
+          ans, color: hal === "Cl" ? "#a3e635" : "#fb923c",
+          exp: `${m.sym} hóa trị ${m.val} kết hợp với ${hal} hóa trị I tạo ${saltF}.`
+        });
+      });
+    });
+
+    // 3. Kim loại hoạt động + HCl / H2SO4 loãng -> Muối + H2
+    const acidMetals = [
+      { sym: "Mg", val: 2 }, { sym: "Zn", val: 2 }, { sym: "Fe", val: 2 },
+      { sym: "Mn", val: 2 }, { sym: "Ni", val: 2 }, { sym: "Al", val: 3 },
+      { sym: "Na", val: 1 }, { sym: "K", val: 1 }
+    ];
+    acidMetals.forEach((m) => {
+      // + HCl
+      const clSalt = m.val === 1 ? `${m.sym}Cl` : `${m.sym}Cl${subNum(m.val)}`;
+      const hclAns = m.val === 1 ? [2, 2, 2, 1] : m.val === 2 ? [1, 2, 1, 1] : [2, 6, 2, 3];
+      list.push({
+        id: `dyn_hcl_${m.sym}`, level: "basic",
+        reactants: [{ f: m.sym, a: { [m.sym]: 1 } }, { f: "HCl", a: { H: 1, Cl: 1 } }],
+        products: [{ f: clSalt, a: { [m.sym]: 1, Cl: m.val } }, { f: "H₂", a: { H: 2 } }],
+        ans: hclAns, color: "#34d399",
+        exp: `Cân bằng nguyên tử Cl và H₂ theo hóa trị ${m.val} của ${m.sym}.`
+      });
+
+      // + H2SO4 loãng
+      const so4Salt = m.val === 1 ? `${m.sym}₂SO₄` : m.val === 2 ? `${m.sym}SO₄` : `${m.sym}₂(SO₄)₃`;
+      const so4Atoms = m.val === 1 ? { [m.sym]: 2, S: 1, O: 4 } : m.val === 2 ? { [m.sym]: 1, S: 1, O: 4 } : { [m.sym]: 2, S: 3, O: 12 };
+      const so4Ans = m.val === 1 ? [2, 1, 1, 1] : m.val === 2 ? [1, 1, 1, 1] : [2, 3, 1, 3];
+      list.push({
+        id: `dyn_h2so4_${m.sym}`, level: "basic",
+        reactants: [{ f: m.sym, a: { [m.sym]: 1 } }, { f: "H₂SO₄", a: { H: 2, S: 1, O: 4 } }],
+        products: [{ f: so4Salt, a: so4Atoms }, { f: "H₂", a: { H: 2 } }],
+        ans: so4Ans, color: "#38bdf8",
+        exp: `Phản ứng thế hiđro: số mol H₂ giải phóng bằng hóa trị kim loại chia 2.`
+      });
+    });
+
+    // 4. Bazơ + Axit (HCl / HNO3 / H2SO4) -> Muối + H2O
+    const bases = [
+      { sym: "Na", val: 1, f: "NaOH" },
+      { sym: "K", val: 1, f: "KOH" },
+      { sym: "Mg", val: 2, f: "Mg(OH)₂" },
+      { sym: "Ca", val: 2, f: "Ca(OH)₂" },
+      { sym: "Ba", val: 2, f: "Ba(OH)₂" },
+      { sym: "Cu", val: 2, f: "Cu(OH)₂" },
+      { sym: "Fe", val: 3, f: "Fe(OH)₃" },
+      { sym: "Al", val: 3, f: "Al(OH)₃" }
+    ];
+    bases.forEach((b) => {
+      const nitSalt = b.val === 1 ? `${b.sym}NO₃` : `${b.sym}(NO₃)${subNum(b.val)}`;
+      list.push({
+        id: `dyn_hno3_${b.sym}`, level: "basic",
+        reactants: [{ f: b.f, a: { [b.sym]: 1, O: b.val, H: b.val } }, { f: "HNO₃", a: { H: 1, N: 1, O: 3 } }],
+        products: [{ f: nitSalt, a: { [b.sym]: 1, N: b.val, O: b.val * 3 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [1, b.val, 1, b.val], color: "#60a5fa",
+        exp: `Mỗi nhóm OH⁻ trung hòa 1 H⁺ của HNO₃ tạo 1 phân tử H₂O.`
+      });
+    });
+
+    // 5. Oxi hóa - Khử mở rộng: H2 / CO + Oxit kim loại; Kim loại + HNO3 / H2SO4 đặc
+    const redoxExtra = [
+      {
+        id: "dyn_rx_ag_hno3", level: "redox",
+        reactants: [{ f: "Ag", a: { Ag: 1 } }, { f: "HNO₃", a: { H: 1, N: 1, O: 3 } }],
+        products: [{ f: "AgNO₃", a: { Ag: 1, N: 1, O: 3 } }, { f: "NO", a: { N: 1, O: 1 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [3, 4, 3, 1, 2], color: "#e2e8f0",
+        exp: "Ag nhường 1e, N⁺⁵ nhận 3e về NO nên tỉ lệ Ag : NO là 3 : 1."
+      },
+      {
+        id: "dyn_rx_ag_hno3_no2", level: "redox",
+        reactants: [{ f: "Ag", a: { Ag: 1 } }, { f: "HNO₃", a: { H: 1, N: 1, O: 3 } }],
+        products: [{ f: "AgNO₃", a: { Ag: 1, N: 1, O: 3 } }, { f: "NO₂", a: { N: 1, O: 2 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [1, 2, 1, 1, 1], color: "#ea580c",
+        exp: "Ag nhường 1e, N⁺⁵ nhận 1e về NO₂ nên tỉ lệ Ag : NO₂ là 1 : 1."
+      },
+      {
+        id: "dyn_rx_fe_h2so4", level: "redox",
+        reactants: [{ f: "Fe", a: { Fe: 1 } }, { f: "H₂SO₄", a: { H: 2, S: 1, O: 4 } }],
+        products: [{ f: "Fe₂(SO₄)₃", a: { Fe: 2, S: 3, O: 12 } }, { f: "SO₂", a: { S: 1, O: 2 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [2, 6, 1, 3, 6], color: "#f59e0b",
+        exp: "2Fe nhường 6e, 3S⁺⁶ nhận 6e về 3SO₂; thêm 3SO₄²⁻ tạo muối sắt(III)."
+      },
+      {
+        id: "dyn_rx_al_hno3_n2o", level: "redox",
+        reactants: [{ f: "Al", a: { Al: 1 } }, { f: "HNO₃", a: { H: 1, N: 1, O: 3 } }],
+        products: [{ f: "Al(NO₃)₃", a: { Al: 1, N: 3, O: 9 } }, { f: "N₂O", a: { N: 2, O: 1 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [8, 30, 8, 3, 15], color: "#e2e8f0",
+        exp: "Al nhường 3e, N₂O nhận 8e nên tỉ lệ Al : N₂O là 8 : 3."
+      },
+      {
+        id: "dyn_rx_c_hno3", level: "redox",
+        reactants: [{ f: "C", a: { C: 1 } }, { f: "HNO₃", a: { H: 1, N: 1, O: 3 } }],
+        products: [{ f: "CO₂", a: { C: 1, O: 2 } }, { f: "NO₂", a: { N: 1, O: 2 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [1, 4, 1, 4, 2], color: "#fb923c",
+        exp: "C nhường 4e lên CO₂, 4N⁺⁵ nhận 4e về 4NO₂."
+      },
+      {
+        id: "dyn_rx_s_h2so4", level: "redox",
+        reactants: [{ f: "S", a: { S: 1 } }, { f: "H₂SO₄", a: { H: 2, S: 1, O: 4 } }],
+        products: [{ f: "SO₂", a: { S: 1, O: 2 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [1, 2, 3, 2], color: "#eab308",
+        exp: "S⁰ nhường 4e và 2S⁺⁶ nhận 4e đều tạo về S⁺⁴ (3SO₂)."
+      },
+      {
+        id: "dyn_rx_kmno4_hcl", level: "redox",
+        reactants: [{ f: "KMnO₄", a: { K: 1, Mn: 1, O: 4 } }, { f: "HCl", a: { H: 1, Cl: 1 } }],
+        products: [{ f: "KCl", a: { K: 1, Cl: 1 } }, { f: "MnCl₂", a: { Mn: 1, Cl: 2 } }, { f: "Cl₂", a: { Cl: 2 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [2, 16, 2, 2, 5, 8], color: "#a3e635",
+        exp: "2Mn⁺⁷ nhận 10e về 2Mn²⁺, 10Cl⁻¹ nhường 10e tạo 5Cl₂."
+      },
+      {
+        id: "dyn_rx_al_cr2o3", level: "redox",
+        reactants: [{ f: "Al", a: { Al: 1 } }, { f: "Cr₂O₃", a: { Cr: 2, O: 3 } }],
+        products: [{ f: "Al₂O₃", a: { Al: 2, O: 3 } }, { f: "Cr", a: { Cr: 1 } }],
+        ans: [2, 1, 1, 2], color: "#10b981",
+        exp: "Phản ứng nhiệt nhôm khử Cr₂O₃ thành Cr kim loại."
+      },
+      {
+        id: "dyn_rx_h2_fe2o3", level: "redox",
+        reactants: [{ f: "Fe₂O₃", a: { Fe: 2, O: 3 } }, { f: "H₂", a: { H: 2 } }],
+        products: [{ f: "Fe", a: { Fe: 1 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [1, 3, 2, 3], color: "#38bdf8",
+        exp: "3H₂ khử hết 3 nguyên tử O trong Fe₂O₃ tạo 2Fe và 3H₂O."
+      },
+      {
+        id: "dyn_rx_cuo_nh3", level: "redox",
+        reactants: [{ f: "CuO", a: { Cu: 1, O: 1 } }, { f: "NH₃", a: { N: 1, H: 3 } }],
+        products: [{ f: "Cu", a: { Cu: 1 } }, { f: "N₂", a: { N: 2 } }, { f: "H₂O", a: { H: 2, O: 1 } }],
+        ans: [3, 2, 3, 1, 3], color: "#f97316",
+        exp: "3Cu⁺² nhận 6e về 3Cu, 2N⁻³ nhường 6e thành N₂."
+      }
+    ];
+
+    list.push(...redoxExtra);
+    return list;
+  }
+
+  const ALL_EQUATIONS = [...EQUATIONS, ...buildDynamicEquations()];
+
   let mode = "all";
   let deck = [];
   let qIndex = 0;
@@ -432,6 +638,10 @@
     isActive = false;
     clearInterval(timer);
     window.ChemLabAudio?.playCelebration();
+    window.ChemLabLeaderboard?.submitScore("balance", mode, score, {
+      metaText: `${deck.length} phương trình`
+    });
+    window.ChemLabStreak?.recordTodayCompletion();
     setFlaskState("success", "#10b981", "Hoàn thành!");
     const box = document.getElementById("balEquationBox");
     const tracker = document.getElementById("balAtomTracker");
@@ -458,7 +668,7 @@
   }
 
   function startSession() {
-    const pool = mode === "all" ? EQUATIONS : EQUATIONS.filter((e) => e.level === mode);
+    const pool = mode === "all" ? ALL_EQUATIONS : ALL_EQUATIONS.filter((e) => e.level === mode);
     deck = shuffle(pool).slice(0, 10);
     qIndex = 0;
     score = 0;

@@ -192,31 +192,206 @@
     };
   }
 
+  function shuffleQuestionOptions(item) {
+    const correctText = item.options[item.correct];
+    const shuffledOptions = shuffle(item.options);
+    return {
+      ...item,
+      options: shuffledOptions,
+      correct: shuffledOptions.indexOf(correctText)
+    };
+  }
+
+  // =========================================================
+  // HỆ THỐNG TỰ TẠO CÂU HỎI ĐỘNG (> 2000 BIẾN THỂ KHÔNG TRÙNG)
+  // =========================================================
+  const SOLUBLE_SALTS_FOR_RXN = [
+    { f: "AgNO₃", c: "Ag⁺", val: 1, sym: "Ag" },
+    { f: "BaCl₂", c: "Ba²⁺", val: 2, sym: "Ba" },
+    { f: "Ba(NO₃)₂", c: "Ba²⁺", val: 2, sym: "Ba" },
+    { f: "CuSO₄", c: "Cu²⁺", val: 2, sym: "Cu" },
+    { f: "CuCl₂", c: "Cu²⁺", val: 2, sym: "Cu" },
+    { f: "FeCl₃", c: "Fe³⁺", val: 3, sym: "Fe3" },
+    { f: "FeSO₄", c: "Fe²⁺", val: 2, sym: "Fe2" },
+    { f: "Pb(NO₃)₂", c: "Pb²⁺", val: 2, sym: "Pb" },
+    { f: "MgCl₂", c: "Mg²⁺", val: 2, sym: "Mg" },
+    { f: "CaCl₂", c: "Ca²⁺", val: 2, sym: "Ca" },
+    { f: "ZnSO₄", c: "Zn²⁺", val: 2, sym: "Zn" },
+    { f: "AlCl₃", c: "Al³⁺", val: 3, sym: "Al" }
+  ];
+
+  const REAGENTS_FOR_RXN = [
+    { f: "NaCl", a: "Cl⁻", sym: "Cl" },
+    { f: "KCl", a: "Cl⁻", sym: "Cl" },
+    { f: "NaBr", a: "Br⁻", sym: "Br" },
+    { f: "KI", a: "I⁻", sym: "I" },
+    { f: "Na₂SO₄", a: "SO₄²⁻", sym: "SO4" },
+    { f: "K₂SO₄", a: "SO₄²⁻", sym: "SO4" },
+    { f: "NaOH", a: "OH⁻", sym: "OH" },
+    { f: "KOH", a: "OH⁻", sym: "OH" },
+    { f: "Na₂CO₃", a: "CO₃²⁻", sym: "CO3" },
+    { f: "Na₂S", a: "S²⁻", sym: "S" },
+    { f: "Na₃PO₄", a: "PO₄³⁻", sym: "PO4" },
+    { f: "KNO₃", a: "NO₃⁻", sym: "NO3" }
+  ];
+
+  const PRECIPITATE_MAP = {
+    "Ag_Cl": { res: "Kết tủa trắng AgCl", color: "#f8fafc", exp: "Ion Ag⁺ kết hợp với Cl⁻ tạo kết tủa trắng AgCl bền vững." },
+    "Ag_Br": { res: "Kết tủa vàng nhạt AgBr", color: "#fef08a", exp: "Ag⁺ + Br⁻ → AgBr↓ có màu vàng nhạt." },
+    "Ag_I": { res: "Kết tủa vàng đậm AgI", color: "#ca8a04", exp: "Ag⁺ + I⁻ → AgI↓ có màu vàng đậm." },
+    "Ag_S": { res: "Kết tủa đen Ag₂S", color: "#0f172a", exp: "Ag⁺ + S²⁻ → Ag₂S↓ màu đen." },
+    "Ag_PO4": { res: "Kết tủa vàng Ag₃PO₄", color: "#eab308", exp: "3Ag⁺ + PO₄³⁻ → Ag₃PO₄↓ màu vàng." },
+    "Ag_CO3": { res: "Kết tủa vàng nhạt Ag₂CO₃", color: "#fde047", exp: "2Ag⁺ + CO₃²⁻ → Ag₂CO₃↓." },
+    "Ba_SO4": { res: "Kết tủa trắng BaSO₄", color: "#ffffff", exp: "Ba²⁺ + SO₄²⁻ → BaSO₄↓ trắng, không tan trong axit mạnh." },
+    "Ba_CO3": { res: "Kết tủa trắng BaCO₃", color: "#f8fafc", exp: "Ba²⁺ + CO₃²⁻ → BaCO₃↓ màu trắng." },
+    "Ba_PO4": { res: "Kết tủa trắng Ba₃(PO₄)₂", color: "#f1f5f9", exp: "3Ba²⁺ + 2PO₄³⁻ → Ba₃(PO₄)₂↓ trắng." },
+    "Cu_OH": { res: "Kết tủa xanh lam Cu(OH)₂", color: "#0284c7", exp: "Cu²⁺ + 2OH⁻ → Cu(OH)₂↓ màu xanh lam đặc trưng." },
+    "Cu_S": { res: "Kết tủa đen CuS", color: "#0f172a", exp: "Cu²⁺ + S²⁻ → CuS↓ màu đen không tan trong HCl." },
+    "Cu_PO4": { res: "Kết tủa xanh lục Cu₃(PO₄)₂", color: "#10b981", exp: "3Cu²⁺ + 2PO₄³⁻ → Cu₃(PO₄)₂↓." },
+    "Fe3_OH": { res: "Kết tủa nâu đỏ Fe(OH)₃", color: "#9a3412", exp: "Fe³⁺ + 3OH⁻ → Fe(OH)₃↓ màu nâu đỏ đặc trưng." },
+    "Fe2_OH": { res: "Kết tủa trắng xanh Fe(OH)₂", color: "#a7f3d0", exp: "Fe²⁺ + 2OH⁻ → Fe(OH)₂↓ trắng hơi xanh." },
+    "Fe2_S": { res: "Kết tủa đen FeS", color: "#1e293b", exp: "Fe²⁺ + S²⁻ → FeS↓ màu đen." },
+    "Fe2_CO3": { res: "Kết tủa trắng xám FeCO₃", color: "#cbd5e1", exp: "Fe²⁺ + CO₃²⁻ → FeCO₃↓." },
+    "Pb_Cl": { res: "Kết tủa trắng PbCl₂ (ít tan)", color: "#e2e8f0", exp: "PbCl₂ ít tan ở nhiệt độ thường, tách ra dạng kết tủa trắng." },
+    "Pb_I": { res: "Kết tủa vàng tươi PbI₂", color: "#eab308", exp: "Pb²⁺ + 2I⁻ → PbI₂↓ màu vàng tươi rất đặc trưng." },
+    "Pb_SO4": { res: "Kết tủa trắng PbSO₄", color: "#ffffff", exp: "Pb²⁺ + SO₄²⁻ → PbSO₄↓ màu trắng." },
+    "Pb_S": { res: "Kết tủa đen PbS", color: "#0f172a", exp: "Pb²⁺ + S²⁻ → PbS↓ màu đen." },
+    "Pb_OH": { res: "Kết tủa trắng Pb(OH)₂", color: "#f8fafc", exp: "Pb²⁺ + 2OH⁻ → Pb(OH)₂↓ màu trắng." },
+    "Mg_OH": { res: "Kết tủa trắng Mg(OH)₂", color: "#f1f5f9", exp: "Mg²⁺ + 2OH⁻ → Mg(OH)₂↓ bazơ không tan màu trắng." },
+    "Mg_CO3": { res: "Kết tủa trắng MgCO₃", color: "#f8fafc", exp: "Mg²⁺ + CO₃²⁻ → MgCO₃↓ màu trắng." },
+    "Ca_CO3": { res: "Kết tủa trắng CaCO₃", color: "#ffffff", exp: "Ca²⁺ + CO₃²⁻ → CaCO₃↓ màu trắng." },
+    "Ca_PO4": { res: "Kết tủa trắng Ca₃(PO₄)₂", color: "#f8fafc", exp: "3Ca²⁺ + 2PO₄³⁻ → Ca₃(PO₄)₂↓ trắng." },
+    "Zn_OH": { res: "Kết tủa trắng keo Zn(OH)₂", color: "#e2e8f0", exp: "Zn²⁺ + 2OH⁻ → Zn(OH)₂↓ trắng (tan trong kiềm dư)." },
+    "Zn_S": { res: "Kết tủa trắng ZnS", color: "#f8fafc", exp: "Zn²⁺ + S²⁻ → ZnS↓ màu trắng." },
+    "Al_OH": { res: "Kết tủa keo trắng Al(OH)₃", color: "#f1f5f9", exp: "Al³⁺ + 3OH⁻ → Al(OH)₃↓ keo trắng (tan trong kiềm dư)." }
+  };
+
+  const SOLUBLE_COMPOUNDS_POOL = [
+    "NaCl", "KNO₃", "Na₂SO₄", "K₂CO₃", "NH₄Cl", "BaCl₂", "MgSO₄", "CuSO₄",
+    "FeCl₃", "AgNO₃", "NaOH", "KOH", "Ba(OH)₂", "Ca(NO₃)₂", "ZnCl₂", "Al₂(SO₄)₃",
+    "Na₃PO₄", "KBr", "KI", "CH₃COONa", "(NH₄)₂SO₄"
+  ];
+
+  const INSOLUBLE_COMPOUNDS_POOL = [
+    "AgCl", "AgBr", "AgI", "BaSO₄", "CaCO₃", "BaCO₃", "Mg(OH)₂", "Cu(OH)₂",
+    "Fe(OH)₃", "Fe(OH)₂", "Al(OH)₃", "Zn(OH)₂", "CuS", "PbS", "PbI₂", "PbSO₄",
+    "Ca₃(PO₄)₂", "Ag₂S", "FeS", "ZnS", "MgCO₃"
+  ];
+
+  function generateDynamicSolubilityQuestion() {
+    const roll = Math.random();
+    if (roll < 0.62) {
+      // Sinh câu hỏi phản ứng trao đổi tạo kết tủa / không kết tủa
+      const salt = SOLUBLE_SALTS_FOR_RXN[Math.floor(Math.random() * SOLUBLE_SALTS_FOR_RXN.length)];
+      const reag = REAGENTS_FOR_RXN[Math.floor(Math.random() * REAGENTS_FOR_RXN.length)];
+      const key = `${salt.sym}_${reag.sym}`;
+      const match = PRECIPITATE_MAP[key];
+
+      const distractorPool = [
+        "Kết tủa trắng AgCl",
+        "Kết tủa trắng BaSO₄",
+        "Kết tủa xanh lam Cu(OH)₂",
+        "Kết tủa nâu đỏ Fe(OH)₃",
+        "Kết tủa vàng tươi PbI₂",
+        "Kết tủa đen CuS",
+        "Dung dịch trong suốt, không kết tủa"
+      ];
+
+      if (match) {
+        const distractors = shuffle(distractorPool.filter((d) => d !== match.res)).slice(0, 3);
+        return shuffleQuestionOptions({
+          tag: "Kết tủa & Độ tan",
+          q: `Trộn dung dịch ${salt.f} với dung dịch ${reag.f} thu được hiện tượng gì?`,
+          options: [match.res, ...distractors],
+          correct: 0,
+          liq: "rgba(56, 189, 248, 0.28)",
+          ppt: match.color,
+          bubble: false,
+          exp: match.exp
+        });
+      }
+
+      const distractors = shuffle(distractorPool.filter((d) => d !== "Dung dịch trong suốt, không kết tủa")).slice(0, 3);
+      return shuffleQuestionOptions({
+        tag: "Kết tủa & Độ tan",
+        q: `Trộn dung dịch ${salt.f} với dung dịch ${reag.f} thu được hiện tượng gì?`,
+        options: ["Dung dịch trong suốt, không kết tủa", ...distractors],
+        correct: 0,
+        liq: "rgba(186, 230, 253, 0.28)",
+        ppt: "transparent",
+        bubble: false,
+        exp: `Các ion sau khi trộn ${salt.f} và ${reag.f} đều tạo muối/bazơ tan nên dung dịch vẫn trong suốt.`
+      });
+    }
+
+    // Sinh câu hỏi nhận biết chất TAN TỐT vs KHÔNG TAN (> 1500 tổ hợp)
+    const askSoluble = Math.random() < 0.5;
+    if (askSoluble) {
+      const target = SOLUBLE_COMPOUNDS_POOL[Math.floor(Math.random() * SOLUBLE_COMPOUNDS_POOL.length)];
+      const wrongs = shuffle(INSOLUBLE_COMPOUNDS_POOL).slice(0, 3);
+      return shuffleQuestionOptions({
+        tag: "Bảng tính tan",
+        q: `Chất nào sau đây TAN TỐT trong nước ở 25°C?`,
+        options: [target, ...wrongs],
+        correct: 0,
+        liq: "rgba(56, 189, 248, 0.3)",
+        ppt: "transparent",
+        bubble: false,
+        exp: `${target} là chất tan tốt trong nước, còn các chất kia đều là chất không tan (kết tủa).`
+      });
+    }
+
+    const target = INSOLUBLE_COMPOUNDS_POOL[Math.floor(Math.random() * INSOLUBLE_COMPOUNDS_POOL.length)];
+    const wrongs = shuffle(SOLUBLE_COMPOUNDS_POOL).slice(0, 3);
+    return shuffleQuestionOptions({
+      tag: "Bảng tính tan",
+      q: `Chất nào sau đây KHÔNG TAN (tạo kết tủa) trong nước ở 25°C?`,
+      options: [target, ...wrongs],
+      correct: 0,
+      liq: "rgba(226, 232, 240, 0.26)",
+      ppt: "#f8fafc",
+      bubble: false,
+      exp: `${target} là chất không tan trong nước ở điều kiện thường.`
+    });
+  }
+
   function buildDeck() {
     const total = 12;
-    const solPool = shuffle(SOLUBILITY_BANK).map((s) => ({
-      tag: "Kết tủa & Độ tan",
-      ...s
-    }));
+    const seen = new Set();
+    const pickUnique = (genFn, count) => {
+      const out = [];
+      let guard = 0;
+      while (out.length < count && guard < 120) {
+        guard += 1;
+        const item = genFn();
+        if (item && !seen.has(item.q)) {
+          seen.add(item.q);
+          out.push(item);
+        }
+      }
+      return out;
+    };
+
+    const solGen = () => {
+      if (Math.random() < 0.25) {
+        const s = SOLUBILITY_BANK[Math.floor(Math.random() * SOLUBILITY_BANK.length)];
+        return shuffleQuestionOptions({ tag: "Kết tủa & Độ tan", ...s });
+      }
+      return generateDynamicSolubilityQuestion();
+    };
 
     if (mode === "solubility") {
-      return solPool.slice(0, total);
+      return pickUnique(solGen, total);
     }
     if (mode === "elements") {
-      const list = [];
-      for (let i = 0; i < total; i++) {
-        const q = buildElementQuestion();
-        if (q) list.push(q);
-      }
-      return list;
+      return pickUnique(buildElementQuestion, total);
     }
 
     // Mixed: 6 solubility + 6 elements
-    const mixed = solPool.slice(0, 6);
-    for (let i = 0; i < 6; i++) {
-      const q = buildElementQuestion();
-      if (q) mixed.push(q);
-    }
+    const mixed = [
+      ...pickUnique(solGen, 6),
+      ...pickUnique(buildElementQuestion, 6)
+    ];
     return shuffle(mixed);
   }
 
@@ -270,6 +445,8 @@
     answered = false;
     if (fb) fb.hidden = true;
     if (sum) sum.hidden = true;
+    const nb = document.getElementById("quizNextBtn");
+    if (nb) nb.hidden = true;
 
     setTubeVisual("rgba(56, 189, 248, 0.25)", "transparent", false, "", "Chờ phản ứng");
 
@@ -349,15 +526,23 @@
     }
 
     updateHUD();
-    setTimeout(() => {
-      if (!isActive) return;
-      if (qIdx + 1 < questions.length) {
-        qIdx += 1;
-        renderQuestion();
-      } else {
-        finishQuiz();
-      }
-    }, 1500);
+    const nextBtn = document.getElementById("quizNextBtn");
+    if (nextBtn) {
+      nextBtn.textContent = qIdx + 1 < questions.length ? "Câu tiếp theo →" : "Xem kết quả";
+      nextBtn.hidden = false;
+    }
+  }
+
+  function goNextQuestion() {
+    if (!isActive || !answered) return;
+    const nextBtn = document.getElementById("quizNextBtn");
+    if (nextBtn) nextBtn.hidden = true;
+    if (qIdx + 1 < questions.length) {
+      qIdx += 1;
+      renderQuestion();
+    } else {
+      finishQuiz();
+    }
   }
 
   function finishQuiz() {
@@ -365,6 +550,10 @@
     clearInterval(timer);
     window.ChemLabAudio?.playCelebration();
     const acc = questions.length ? Math.round((correctCount / questions.length) * 100) : 0;
+    window.ChemLabLeaderboard?.submitScore("quiz", mode, score, {
+      metaText: `Chính xác ${acc}%`
+    });
+    window.ChemLabStreak?.recordTodayCompletion();
 
     const qBox = document.getElementById("quizQuestionBox");
     const optGrid = document.getElementById("quizOptionsGrid");
@@ -424,6 +613,7 @@
     });
 
     document.getElementById("quizStartBtn")?.addEventListener("click", startQuiz);
+    document.getElementById("quizNextBtn")?.addEventListener("click", goNextQuestion);
     document.getElementById("quizPauseBtn")?.addEventListener("click", () => {
       if (!isActive) return;
       isPaused = !isPaused;
