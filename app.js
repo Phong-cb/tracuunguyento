@@ -1855,7 +1855,7 @@
   }
 
   // Thứ tự các mục chính để xác định hướng trượt (Trái <-> Phải)
-  const VIEW_ORDER = ["table", "gallery", "compare", "qrcodes", "model3d"];
+  const VIEW_ORDER = ["table", "gallery", "compare", "qrcodes", "model3d", "solubility", "games"];
   let modalCloseTimer = null;
 
   function triggerViewSlide(sectionEl, direction = "right") {
@@ -2283,7 +2283,7 @@
     const mobBottomNav = document.getElementById("mobileBottomNav") || document.querySelector(".mobile-bottom-nav");
     const mobNavGlider = document.getElementById("mobNavGlider");
     const desktopNavGlider = document.getElementById("desktopNavGlider");
-    const MOB_VIEW_ORDER = ["table", "gallery", "qrcodes", "model3d", "compare"];
+    const MOB_VIEW_ORDER = ["table", "gallery", "qrcodes", "model3d", "compare", "solubility", "games"];
     let gliderTimer = null;
 
     function syncNavGliders(animateStretch = false) {
@@ -2343,12 +2343,17 @@
       syncNavGliders(true);
 
       const secModel3D = document.getElementById("viewModel3DSection");
+      const secSolubility = document.getElementById("viewSolubilitySection");
+      const secGames = document.getElementById("viewGamesSection");
+      const controlBar = document.querySelector(".control-bar");
       const sectionMap = {
         table: secTable,
         gallery: secGallery,
         compare: secCompare,
         qrcodes: secQRCodes,
-        model3d: secModel3D
+        model3d: secModel3D,
+        solubility: secSolubility,
+        games: secGames
       };
 
       secTable.hidden = view !== "table";
@@ -2356,6 +2361,9 @@
       secCompare.hidden = view !== "compare";
       if (secQRCodes) secQRCodes.hidden = view !== "qrcodes";
       if (secModel3D) secModel3D.hidden = view !== "model3d";
+      if (secSolubility) secSolubility.hidden = view !== "solubility";
+      if (secGames) secGames.hidden = view !== "games";
+      if (controlBar) controlBar.hidden = view === "solubility" || view === "games";
 
       renderAll();
       triggerViewSlide(sectionMap[view], slideDir);

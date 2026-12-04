@@ -1,0 +1,547 @@
+/**
+ * games.js — Game Giáo Dục Hóa Học (Game 1: Lật Thẻ Bài Nguyên Tố) & Bảng Xếp Hạng
+ */
+(function () {
+  "use strict";
+
+  const LEADERBOARD_KEY = "tracuunguyento_leaderboard_v1";
+  const BEST_SCORES_KEY = "tracuunguyento_best_scores_v1";
+  const USERS_KEY = "tracuunguyento_users_v1";
+  const SESSION_KEY = "tracuunguyento_session_v1";
+
+  const LEVELS = {
+    easy: { key: "easy", label: "Dễ", pairs: 6, timeLimit: 90, timeText: "1 phút 30 giây" },
+    medium: { key: "medium", label: "Trung bình", pairs: 10, timeLimit: 150, timeText: "2 phút 30 giây" },
+    hard: { key: "hard", label: "Khó", pairs: 15, timeLimit: 180, timeText: "3 phút" }
+  };
+
+  let currentLevel = "easy";
+  let currentLbFilter = "all";
+  let cards = [];
+  let flippedIndices = [];
+  let isLocked = false;
+  let isPlaying = false;
+  let score = 0;
+  let matchedPairs = 0;
+  let remainingSeconds = LEVELS.easy.timeLimit;
+  let timerInterval = null;
+
+  function getActiveAccount() {
+    try {
+      const sRaw = localStorage.getItem(SESSION_KEY);
+      const uRaw = localStorage.getItem(USERS_KEY);
+      const session = sRaw ? JSON.parse(sRaw) : null;
+      const users = uRaw ? JSON.parse(uRaw) : [];
+      if (session && session.userId && Array.isArray(users)) {
+        const found = users.find((u) => u.id === session.userId);
+        if (found) return found;
+      }
+    } catch {
+      // Ignore storage parse error
+    }
+    return null;
+  }
+
+  function getPlayerIdentity() {
+    const acc = getActiveAccount();
+    if (acc) {
+      return {
+        playerId: acc.id,
+        playerName: acc.name,
+        provider: acc.provider || "email",
+        isGuest: false
+      };
+    }
+    return {
+      playerId: "guest_local",
+      playerName: "Khách",
+      provider: "guest",
+      isGuest: true
+    };
+  }
+
+  function loadBestScores() {
+    try {
+      const raw = localStorage.getItem(BEST_SCORES_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveBestScores(map) {
+    localStorage.setItem(BEST_SCORES_KEY, JSON.stringify(map));
+  }
+
+  function getPlayerBestForLevel(playerId, levelKey) {
+    const map = loadBestScores();
+    return Number(map[playerId]?.[levelKey] || 0);
+  }
+
+  function updatePlayerBest(player, levelKey, newScore) {
+    const map = loadBestScores();
+    if (!map[player.playerId]) map[player.playerId] = {};
+    const prev = Number(map[player.playerId][levelKey] || 0);
+    if (newScore > prev) {
+      map[player.playerId][levelKey] = newScore;
+      saveBestScores(map);
+      return true;
+    }
+    return false;
+  }
+
+  function loadLeaderboard() {
+    try {
+      const raw = localStorage.getItem(LEADERBOARD_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLeaderboard(entries) {
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(entries));
+  }
+
+  function upsertLeaderboardEntry(player, levelKey, totalScore, matchScore, timeBonus, timeRemaining) {
+    const entries = loadLeaderboard();
+    const idx = entries.findIndex(
+      (e) => e.playerId === player.playerId && e.level === levelKey
+    );
+
+    const record = {
+      playerId: player.playerId,
+      playerName: player.playerName,
+      provider: player.provider,
+      level: levelKey,
+      bestScore: totalScore,
+      matchScore,
+      timeBonus,
+      timeRemaining,
+      updatedAt: new Date().toISOString()
+    };
+
+    if (idx !== -1) {
+      if (totalScore >= entries[idx].bestScore) {
+        entries[idx] = record;
+      } else {
+        // Keep highest score, just refresh name if changed
+        entries[idx].playerName = player.playerName;
+      }
+    } else {
+      entries.push(record);
+    }
+
+    entries.sort((a, b) => b.bestScore - a.bestScore || b.timeRemaining - a.timeRemaining);
+    saveLeaderboard(entries);
+  }
+
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function shuffleArray(arr) {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function getEligibleElements(count) {
+    const all = Array.isArray(window.ELEMENTS_DATA) ? window.ELEMENTS_DATA : [];
+    const withGoodImages = all.filter(
+      (el) =>
+        el &&
+        el.image_url &&
+        !String(el.image_url).includes("Promethium.jpg") &&
+        el.number <= 96
+    );
+    return shuffleArray(withGoodImages).slice(0, count);
+  }
+
+  function updatePlayerChip() {
+    const chip = document.getElementById("gamesPlayerChip");
+    if (!chip) return;
+    const p = getPlayerIdentity();
+    if (p.isGuest) {
+      chip.innerHTML = `<span>Người chơi: <strong>Khách</strong></span>`;
+    } else {
+      chip.innerHTML = `<span>Người chơi: <strong>${escapeHtml(p.playerName)}</strong></span>`;
+    }
+  }
+
+  function updateHUD() {
+    const lvl = LEVELS[currentLevel];
+    const p = getPlayerIdentity();
+    const scoreEl = document.getElementById("gameScoreVal");
+    const pairsEl = document.getElementById("gamePairsVal");
+    const timerEl = document.getElementById("gameTimerVal");
+    const timerBox = document.getElementById("gameTimerBox");
+    const bestEl = document.getElementById("gameBestScoreVal");
+
+    if (scoreEl) scoreEl.textContent = String(score);
+    if (pairsEl) pairsEl.textContent = `${matchedPairs} / ${lvl.pairs}`;
+    if (timerEl) timerEl.textContent = formatMMSS(remainingSeconds);
+    if (timerBox) timerBox.classList.toggle("timer-warn", isPlaying && remainingSeconds <= 15);
+    if (bestEl) bestEl.textContent = String(getPlayerBestForLevel(p.playerId, currentLevel));
+  }
+
+  function renderLeaderboard() {
+    const listEl = document.getElementById("leaderboardList");
+    if (!listEl) return;
+
+    const allEntries = loadLeaderboard();
+    const filtered = (
+      currentLbFilter === "all"
+        ? allEntries
+        : allEntries.filter((e) => e.level === currentLbFilter)
+    )
+      .slice()
+      .sort((a, b) => b.bestScore - a.bestScore || b.timeRemaining - a.timeRemaining)
+      .slice(0, 20);
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="lb-empty">Chưa có điểm nào được ghi nhận ở mục này. Hãy hoàn thành 1 ván để lên bảng xếp hạng!</div>`;
+      return;
+    }
+
+    const providerLabels = {
+      email: "E-mail",
+      google: "Google",
+      microsoft: "Microsoft",
+      github: "GitHub",
+      facebook: "Facebook",
+      guest: "Khách"
+    };
+
+    listEl.innerHTML = filtered
+      .map((entry, idx) => {
+        const rank = idx + 1;
+        const rankClass = rank <= 3 ? `top-${rank}` : "";
+        const lvlLabel = LEVELS[entry.level]?.label || entry.level;
+        const pLabel = providerLabels[entry.provider] || entry.provider;
+        return `
+          <div class="lb-row ${rankClass}">
+            <div class="lb-left">
+              <span class="lb-rank">#${rank}</span>
+              <div class="lb-info">
+                <strong>${escapeHtml(entry.playerName)}</strong>
+                <small>${escapeHtml(lvlLabel)} • ${escapeHtml(pLabel)} • +${entry.timeBonus}đ thưởng</small>
+              </div>
+            </div>
+            <div class="lb-score">${entry.bestScore} đ</div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function renderStartOverlay(customTitle, customBodyHtml) {
+    const overlay = document.getElementById("memoryStartOverlay");
+    if (!overlay) return;
+    const lvl = LEVELS[currentLevel];
+    const titleEl = overlay.querySelector("h3");
+    const bodyEl = document.getElementById("memoryRuleSummary");
+    const btnEl = document.getElementById("memoryOverlayStartBtn");
+
+    if (titleEl) titleEl.textContent = customTitle || "Sẵn sàng thử thách trí nhớ Hóa học?";
+    if (bodyEl) {
+      bodyEl.innerHTML =
+        customBodyHtml ||
+        `Cấp độ <strong>${lvl.label}</strong>: ${lvl.pairs} cặp thẻ (Tên nguyên tố ↔ Hình ảnh). Thời gian: <strong>${lvl.timeText}</strong>. Ghép đúng +30 điểm và xóa thẻ, hoàn thành sớm cộng +10 điểm mỗi giây dư.`;
+    }
+    if (btnEl) btnEl.textContent = customTitle ? "Chơi lại ngay" : "Bắt đầu ngay";
+    overlay.hidden = false;
+  }
+
+  function stopTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  function startGame() {
+    stopTimer();
+    const lvl = LEVELS[currentLevel];
+    const chosen = getEligibleElements(lvl.pairs);
+
+    const deck = [];
+    chosen.forEach((el) => {
+      deck.push({
+        uid: `${el.number}_name`,
+        number: el.number,
+        symbol: el.symbol,
+        name_vi: el.name_vi || el.name_en,
+        name_en: el.name_en,
+        type: "name",
+        matched: false
+      });
+      deck.push({
+        uid: `${el.number}_image`,
+        number: el.number,
+        symbol: el.symbol,
+        name_vi: el.name_vi || el.name_en,
+        image_url: el.image_url,
+        type: "image",
+        matched: false
+      });
+    });
+
+    cards = shuffleArray(deck);
+    flippedIndices = [];
+    isLocked = false;
+    isPlaying = true;
+    score = 0;
+    matchedPairs = 0;
+    remainingSeconds = lvl.timeLimit;
+
+    const overlay = document.getElementById("memoryStartOverlay");
+    const startBtn = document.getElementById("gameStartBtn");
+    const restartBtn = document.getElementById("gameRestartBtn");
+    if (overlay) overlay.hidden = true;
+    if (startBtn) startBtn.hidden = true;
+    if (restartBtn) restartBtn.hidden = false;
+
+    renderCards();
+    updateHUD();
+
+    timerInterval = setInterval(() => {
+      if (!isPlaying) return;
+      remainingSeconds -= 1;
+      updateHUD();
+      if (remainingSeconds <= 0) {
+        finishGame(false);
+      }
+    }, 1000);
+  }
+
+  function renderCards() {
+    const grid = document.getElementById("memoryGrid");
+    if (!grid) return;
+
+    grid.className = `memory-grid level-${currentLevel}`;
+    grid.innerHTML = cards
+      .map((card, idx) => {
+        const frontContent =
+          card.type === "name"
+            ? `
+              <div class="memory-card-face memory-card-front type-name">
+                <span class="el-sym">${escapeHtml(card.symbol)}</span>
+                <span class="el-name">${escapeHtml(card.name_vi)}</span>
+                <span class="el-sub">${escapeHtml(card.name_en)}</span>
+              </div>
+            `
+            : `
+              <div class="memory-card-face memory-card-front type-image">
+                <img src="${escapeHtml(card.image_url)}" alt="Mẫu nguyên tố" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                <div style="display:none; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; background:rgba(30,41,59,0.95); color:#7dd3fc; font-weight:700; font-size:0.85rem; padding:8px; text-align:center;">
+                  <span>Mẫu #${card.number}</span>
+                </div>
+                <span class="memory-card-tag">Hình ảnh mẫu vật</span>
+              </div>
+            `;
+
+        return `
+          <button type="button" class="memory-card" data-card-idx="${idx}" aria-label="Thẻ bài ${idx + 1}">
+            <div class="memory-card-inner">
+              <div class="memory-card-face memory-card-back">
+                <span>?</span>
+                <small>Hóa học</small>
+              </div>
+              ${frontContent}
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+
+    grid.querySelectorAll(".memory-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-card-idx"));
+        handleCardClick(idx);
+      });
+    });
+  }
+
+  function handleCardClick(idx) {
+    if (!isPlaying || isLocked) return;
+    const card = cards[idx];
+    if (!card || card.matched) return;
+    if (flippedIndices.includes(idx)) return;
+
+    const cardEl = document.querySelector(`.memory-card[data-card-idx="${idx}"]`);
+    if (!cardEl) return;
+
+    cardEl.classList.add("flipped");
+    flippedIndices.push(idx);
+
+    if (flippedIndices.length < 2) return;
+
+    isLocked = true;
+    const [i1, i2] = flippedIndices;
+    const c1 = cards[i1];
+    const c2 = cards[i2];
+    const el1 = document.querySelector(`.memory-card[data-card-idx="${i1}"]`);
+    const el2 = document.querySelector(`.memory-card[data-card-idx="${i2}"]`);
+
+    const isMatch = c1.number === c2.number && c1.type !== c2.type;
+    if (isMatch) {
+      score += 30;
+      matchedPairs += 1;
+      c1.matched = true;
+      c2.matched = true;
+      updateHUD();
+
+      setTimeout(() => {
+        el1?.classList.add("matched");
+        el2?.classList.add("matched");
+        flippedIndices = [];
+        isLocked = false;
+
+        if (matchedPairs >= LEVELS[currentLevel].pairs) {
+          finishGame(true);
+        }
+      }, 360);
+    } else {
+      el1?.classList.add("wrong");
+      el2?.classList.add("wrong");
+      setTimeout(() => {
+        el1?.classList.remove("flipped", "wrong");
+        el2?.classList.remove("flipped", "wrong");
+        flippedIndices = [];
+        isLocked = false;
+      }, 720);
+    }
+  }
+
+  function finishGame(completedInTime) {
+    isPlaying = false;
+    stopTimer();
+
+    const lvl = LEVELS[currentLevel];
+    const matchScore = score;
+    const timeBonus = completedInTime ? Math.max(0, remainingSeconds) * 10 : 0;
+    const totalScore = matchScore + timeBonus;
+    score = totalScore;
+
+    const player = getPlayerIdentity();
+    const isNewBest = totalScore > 0 ? updatePlayerBest(player, currentLevel, totalScore) : false;
+
+    if (totalScore > 0) {
+      upsertLeaderboardEntry(player, currentLevel, totalScore, matchScore, timeBonus, completedInTime ? remainingSeconds : 0);
+    }
+
+    updateHUD();
+    renderLeaderboard();
+
+    const startBtn = document.getElementById("gameStartBtn");
+    const restartBtn = document.getElementById("gameRestartBtn");
+    if (startBtn) startBtn.hidden = false;
+    if (restartBtn) restartBtn.hidden = true;
+
+    const title = completedInTime
+      ? (isNewBest ? "🎉 Kỷ lục mới! Hoàn thành xuất sắc!" : "✅ Hoàn thành màn chơi!")
+      : "⏰ Hết giờ!";
+
+    const summary = completedInTime
+      ? `Cấp độ <strong>${lvl.label}</strong>: Ghép đúng ${matchedPairs}/${lvl.pairs} cặp (<strong>${matchScore} đ</strong>) + Thưởng ${remainingSeconds} giây dư × 10 = <strong>+${timeBonus} đ</strong>.<br/>Tổng điểm: <strong style="color:#fcd34d;font-size:1.05rem;">${totalScore} điểm</strong>`
+      : `Bạn đã ghép được ${matchedPairs}/${lvl.pairs} cặp thẻ.<br/>Tổng điểm đạt được: <strong style="color:#fcd34d;">${totalScore} điểm</strong>`;
+
+    renderStartOverlay(title, summary);
+  }
+
+  function selectLevel(levelKey) {
+    if (!LEVELS[levelKey]) return;
+    stopTimer();
+    isPlaying = false;
+    currentLevel = levelKey;
+    score = 0;
+    matchedPairs = 0;
+    remainingSeconds = LEVELS[levelKey].timeLimit;
+
+    document.querySelectorAll(".game-lvl-btn[data-level]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-level") === levelKey);
+    });
+
+    const startBtn = document.getElementById("gameStartBtn");
+    const restartBtn = document.getElementById("gameRestartBtn");
+    if (startBtn) startBtn.hidden = false;
+    if (restartBtn) restartBtn.hidden = true;
+
+    const grid = document.getElementById("memoryGrid");
+    if (grid) {
+      grid.className = `memory-grid level-${levelKey}`;
+      grid.innerHTML = "";
+    }
+
+    updateHUD();
+    renderStartOverlay();
+  }
+
+  function initGames() {
+    document.querySelectorAll(".game-lvl-btn[data-level]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectLevel(btn.getAttribute("data-level"));
+      });
+    });
+
+    document.getElementById("gameStartBtn")?.addEventListener("click", startGame);
+    document.getElementById("gameRestartBtn")?.addEventListener("click", startGame);
+    document.getElementById("memoryOverlayStartBtn")?.addEventListener("click", startGame);
+
+    document.querySelectorAll(".lb-tab[data-lb-level]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentLbFilter = btn.getAttribute("data-lb-level") || "all";
+        document.querySelectorAll(".lb-tab[data-lb-level]").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        renderLeaderboard();
+      });
+    });
+
+    // Refresh player chip & best score whenever auth state changes
+    window.addEventListener("ntvt-auth-changed", () => {
+      updatePlayerChip();
+      updateHUD();
+      renderLeaderboard();
+    });
+
+    window.addEventListener("storage", () => {
+      updatePlayerChip();
+      updateHUD();
+      renderLeaderboard();
+    });
+
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("#authLogoutBtn, #profileLogoutBtn, #authLoginForm button[type='submit'], #authRegisterForm button[type='submit'], #authProviderNewForm button[type='submit'], [data-quick-login-id], [data-switch-uid]")) {
+        setTimeout(() => {
+          updatePlayerChip();
+          updateHUD();
+        }, 80);
+      }
+    });
+
+    updatePlayerChip();
+    updateHUD();
+    renderLeaderboard();
+    renderStartOverlay();
+  }
+
+  document.addEventListener("DOMContentLoaded", initGames);
+})();
