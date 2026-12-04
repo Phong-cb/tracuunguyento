@@ -26,6 +26,92 @@
   let remainingSeconds = LEVELS.easy.timeLimit;
   let timerInterval = null;
 
+  // =========================================================
+  // WEB AUDIO API SOUND & BACKGROUND MUSIC ENGINE
+  // =========================================================
+  let audioCtx = null;
+  let soundEnabled = true;
+  let bgMusicTimer = null;
+  let bgStep = 0;
+
+  function ensureAudioCtx() {
+    if (!soundEnabled) return null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type = "sine", gainVal = 0.12, delay = 0) {
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function playCorrectSound() {
+    playTone(523.25, 0.12, "triangle", 0.16, 0);     // C5
+    playTone(659.25, 0.14, "triangle", 0.16, 0.08);  // E5
+    playTone(783.99, 0.22, "triangle", 0.18, 0.16);  // G5
+  }
+
+  function playFailSound() {
+    playTone(240, 0.14, "sawtooth", 0.09, 0);
+    playTone(175, 0.22, "sawtooth", 0.09, 0.11);
+  }
+
+  function playCelebrationSound() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      playTone(f, 0.22, "triangle", 0.18, i * 0.09);
+    });
+    // Victory chord
+    playTone(523.25, 0.55, "sine", 0.12, 0.38);
+    playTone(659.25, 0.55, "sine", 0.12, 0.38);
+    playTone(783.99, 0.55, "sine", 0.12, 0.38);
+    playTone(1046.5, 0.65, "triangle", 0.16, 0.38);
+  }
+
+  function startBgMusic() {
+    stopBgMusic();
+    if (!soundEnabled) return;
+    ensureAudioCtx();
+    // Cheerful educational pentatonic loop
+    const melody = [523.25, 659.25, 587.33, 783.99, 659.25, 880.0, 783.99, 659.25];
+    const bass = [130.81, 130.81, 146.83, 196.0, 130.81, 164.81, 196.0, 130.81];
+    bgStep = 0;
+
+    bgMusicTimer = setInterval(() => {
+      if (!isPlaying || !soundEnabled) return;
+      const idx = bgStep % melody.length;
+      playTone(melody[idx], 0.22, "sine", 0.045, 0);
+      if (idx % 2 === 0) {
+        playTone(bass[idx], 0.35, "triangle", 0.035, 0);
+      }
+      bgStep += 1;
+    }, 380);
+  }
+
+  function stopBgMusic() {
+    if (bgMusicTimer) {
+      clearInterval(bgMusicTimer);
+      bgMusicTimer = null;
+    }
+  }
+
   function getActiveAccount() {
     try {
       const sRaw = localStorage.getItem(SESSION_KEY);
@@ -319,6 +405,7 @@
 
     renderCards();
     updateHUD();
+    startBgMusic();
 
     timerInterval = setInterval(() => {
       if (!isPlaying) return;
@@ -401,6 +488,7 @@
 
     const isMatch = c1.number === c2.number && c1.type !== c2.type;
     if (isMatch) {
+      playCorrectSound();
       score += 30;
       matchedPairs += 1;
       c1.matched = true;
@@ -418,6 +506,7 @@
         }
       }, 360);
     } else {
+      playFailSound();
       el1?.classList.add("wrong");
       el2?.classList.add("wrong");
       setTimeout(() => {
@@ -432,6 +521,12 @@
   function finishGame(completedInTime) {
     isPlaying = false;
     stopTimer();
+    stopBgMusic();
+    if (completedInTime) {
+      playCelebrationSound();
+    } else {
+      playFailSound();
+    }
 
     const lvl = LEVELS[currentLevel];
     const matchScore = score;
@@ -468,6 +563,7 @@
   function selectLevel(levelKey) {
     if (!LEVELS[levelKey]) return;
     stopTimer();
+    stopBgMusic();
     isPlaying = false;
     currentLevel = levelKey;
     score = 0;
@@ -503,6 +599,18 @@
     document.getElementById("gameStartBtn")?.addEventListener("click", startGame);
     document.getElementById("gameRestartBtn")?.addEventListener("click", startGame);
     document.getElementById("memoryOverlayStartBtn")?.addEventListener("click", startGame);
+
+    const soundBtn = document.getElementById("gameSoundToggleBtn");
+    soundBtn?.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.classList.toggle("active", soundEnabled);
+      soundBtn.textContent = soundEnabled ? "🔊 Âm thanh: Bật" : "🔇 Âm thanh: Tắt";
+      if (!soundEnabled) {
+        stopBgMusic();
+      } else if (isPlaying) {
+        startBgMusic();
+      }
+    });
 
     document.querySelectorAll(".lb-tab[data-lb-level]").forEach((btn) => {
       btn.addEventListener("click", () => {
