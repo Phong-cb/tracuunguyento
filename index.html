@@ -550,24 +550,30 @@
 
       <!-- Game Hub Cards -->
       <div class="games-selector-grid">
-        <div class="game-hub-card active glass-panel" id="hubCardMemory">
+        <button type="button" class="game-hub-card active glass-panel" id="hubCardMemory" data-game-target="memory">
           <div class="game-hub-badge">Đang mở • Game 1</div>
           <h3>Lật Thẻ Bài Nguyên Tố</h3>
           <p>Ghép đúng thẻ <strong>Tên nguyên tố</strong> với thẻ <strong>Hình ảnh thực tế</strong>. Đúng +30 điểm, hoàn thành sớm cộng +10 điểm/giây dư!</p>
           <div class="game-hub-meta">
             <span>3 cấp độ: Dễ • Trung bình • Khó</span>
           </div>
-        </div>
-        <div class="game-hub-card coming-soon glass-panel">
-          <div class="game-hub-badge soon">Ý tưởng • Sắp ra mắt</div>
+        </button>
+        <button type="button" class="game-hub-card glass-panel" id="hubCardBalance" data-game-target="balance">
+          <div class="game-hub-badge lab">Phòng thí nghiệm • Game 2</div>
           <h3>Cân Bằng Phương Trình</h3>
-          <p>Thử thách cân bằng nhanh các phương trình phản ứng hóa học vô cơ &amp; oxi hóa khử theo thời gian.</p>
-        </div>
-        <div class="game-hub-card coming-soon glass-panel">
-          <div class="game-hub-badge soon">Ý tưởng • Sắp ra mắt</div>
+          <p>Thử thách cân bằng nhanh 25+ phản ứng vô cơ &amp; oxi hóa - khử với bảng đếm nguyên tử trực quan theo thời gian thực.</p>
+          <div class="game-hub-meta">
+            <span>Cơ bản &amp; Oxi hóa - Khử • Combo</span>
+          </div>
+        </button>
+        <button type="button" class="game-hub-card glass-panel" id="hubCardQuiz" data-game-target="quiz">
+          <div class="game-hub-badge lab">Phản xạ nhanh • Game 3</div>
           <h3>Đoán Ký Hiệu &amp; Độ Tan</h3>
-          <p>Trắc nghiệm phản xạ nhanh nhận biết kết tủa và ký hiệu hóa học của 118 nguyên tố.</p>
-        </div>
+          <p>Trắc nghiệm phản xạ kết tủa ống nghiệm &amp; đầy đủ 118 nguyên tố hóa học kèm bảng ôn tập câu làm sai.</p>
+          <div class="game-hub-meta">
+            <span>Hỗn hợp • Kết tủa • 118 Nguyên tố</span>
+          </div>
+        </button>
       </div>
 
       <!-- Main Game 1 + Leaderboard Grid -->
@@ -630,13 +636,129 @@
           </div>
         </div>
 
+        <!-- Game 2 Arena: Cân Bằng Phương Trình -->
+        <div class="game-arena lab-arena glass-panel" id="balanceGameArena" hidden>
+          <div class="game-top-bar">
+            <div class="game-level-switch" role="group" aria-label="Chế độ cân bằng">
+              <button type="button" class="bal-mode-btn active" data-bal-mode="all">
+                <strong>Hỗn hợp</strong>
+                <small>25 phương trình</small>
+              </button>
+              <button type="button" class="bal-mode-btn" data-bal-mode="basic">
+                <strong>Vô cơ cơ bản</strong>
+                <small>15 phương trình</small>
+              </button>
+              <button type="button" class="bal-mode-btn" data-bal-mode="redox">
+                <strong>Oxi hóa - Khử</strong>
+                <small>10 phương trình</small>
+              </button>
+            </div>
+            <div class="game-action-btns">
+              <button type="button" class="tool-btn active" id="balSoundBtn" title="Bật/Tắt âm thanh">🔊 Âm thanh</button>
+              <button type="button" class="tool-btn" id="balPauseBtn" hidden>⏸ Tạm dừng</button>
+              <button type="button" class="tool-btn highlight-btn" id="balStartBtn">Bắt đầu</button>
+            </div>
+          </div>
+
+          <div class="game-hud">
+            <div class="hud-box"><span>Điểm số</span><strong id="balScoreVal">0</strong></div>
+            <div class="hud-box"><span>Câu hỏi</span><strong id="balProgressVal">0 / 10</strong></div>
+            <div class="hud-box"><span>Combo</span><strong id="balComboVal">x0</strong></div>
+            <div class="hud-box" id="balTimerBox"><span>Thời gian</span><strong id="balTimerVal">00:45</strong></div>
+          </div>
+
+          <div class="lab-stage" id="balStage">
+            <div class="lab-flask-col">
+              <div class="lab-flask-box" id="balFlaskBox">
+                <svg class="lab-flask-svg" viewBox="0 0 120 140" width="96" height="112" aria-hidden="true">
+                  <path d="M44 14h32M48 14v32L20 110a12 12 0 0 0 11 17h58a12 12 0 0 0 11-17L72 46V14" fill="none" stroke="#7dd3fc" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path id="balFlaskLiquid" d="M28 96h64l8 14a10 10 0 0 1-9 15H29a10 10 0 0 1-9-15l8-14z" fill="rgba(56, 189, 248, 0.35)"/>
+                  <circle class="lab-bubble b1" cx="48" cy="108" r="3" fill="#e0f2fe"/>
+                  <circle class="lab-bubble b2" cx="64" cy="102" r="4" fill="#e0f2fe"/>
+                  <circle class="lab-bubble b3" cx="72" cy="112" r="2.5" fill="#e0f2fe"/>
+                </svg>
+                <span class="lab-status-text" id="balStatusBadge">Sẵn sàng</span>
+              </div>
+            </div>
+
+            <div class="lab-main-col">
+              <div class="bal-equation-box" id="balEquationBox">
+                <p class="lab-placeholder">Nhấn <strong>Bắt đầu</strong> để vào phòng thí nghiệm Cân Bằng Phương Trình!</p>
+              </div>
+              <div class="bal-atom-tracker" id="balAtomTracker"></div>
+              <div class="lab-feedback" id="balFeedback" hidden></div>
+              <div class="bal-controls-row" id="balControlsRow" hidden>
+                <button type="button" class="auth-submit-btn" id="balCheckBtn">Kiểm tra phương trình</button>
+                <button type="button" class="tool-btn" id="balNextBtn" hidden>Câu tiếp theo →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Game 3 Arena: Đoán Ký Hiệu & Độ Tan -->
+        <div class="game-arena lab-arena glass-panel" id="quizGameArena" hidden>
+          <div class="game-top-bar">
+            <div class="game-level-switch" role="group" aria-label="Nhánh câu hỏi">
+              <button type="button" class="quiz-mode-btn active" data-quiz-mode="mixed">
+                <strong>Hỗn hợp</strong>
+                <small>Kết tủa + 118 NT</small>
+              </button>
+              <button type="button" class="quiz-mode-btn" data-quiz-mode="solubility">
+                <strong>Kết tủa &amp; Độ tan</strong>
+                <small>Phản ứng ống nghiệm</small>
+              </button>
+              <button type="button" class="quiz-mode-btn" data-quiz-mode="elements">
+                <strong>118 Nguyên tố</strong>
+                <small>Ký hiệu &amp; Số Z</small>
+              </button>
+            </div>
+            <div class="game-action-btns">
+              <button type="button" class="tool-btn active" id="quizSoundBtn" title="Bật/Tắt âm thanh">🔊 Âm thanh</button>
+              <button type="button" class="tool-btn" id="quizPauseBtn" hidden>⏸ Tạm dừng</button>
+              <button type="button" class="tool-btn highlight-btn" id="quizStartBtn">Bắt đầu</button>
+            </div>
+          </div>
+
+          <div class="game-hud">
+            <div class="hud-box"><span>Điểm số</span><strong id="quizScoreVal">0</strong></div>
+            <div class="hud-box"><span>Câu hỏi</span><strong id="quizProgressVal">0 / 12</strong></div>
+            <div class="hud-box"><span>Độ chính xác</span><strong id="quizAccVal">100%</strong></div>
+            <div class="hud-box" id="quizTimerBox"><span>Phản xạ</span><strong id="quizTimerVal">00:15</strong></div>
+          </div>
+
+          <div class="lab-stage" id="quizStage">
+            <div class="lab-flask-col">
+              <div class="lab-flask-box" id="quizTubeBox">
+                <svg class="lab-tube-svg" viewBox="0 0 80 150" width="68" height="126" aria-hidden="true">
+                  <path d="M24 12h32M28 12v96a12 12 0 0 0 24 0V12" fill="none" stroke="#7dd3fc" stroke-width="3.5" stroke-linecap="round"/>
+                  <path id="quizTubeLiquid" d="M30 64h20v44a10 10 0 0 1-20 0V64z" fill="rgba(56, 189, 248, 0.25)"/>
+                  <ellipse id="quizTubePrecipitate" cx="40" cy="112" rx="8" ry="4" fill="transparent"/>
+                  <circle class="lab-bubble b1" cx="37" cy="96" r="2.2" fill="#e0f2fe"/>
+                  <circle class="lab-bubble b2" cx="43" cy="84" r="2.8" fill="#e0f2fe"/>
+                </svg>
+                <span class="lab-status-text" id="quizTubeLabel">Ống nghiệm</span>
+              </div>
+            </div>
+
+            <div class="lab-main-col">
+              <div class="quiz-question-box" id="quizQuestionBox">
+                <p class="lab-placeholder">Chọn chế độ và nhấn <strong>Bắt đầu</strong> để thử thách phản xạ Hóa học!</p>
+              </div>
+              <div class="quiz-options-grid" id="quizOptionsGrid"></div>
+              <div class="lab-feedback" id="quizFeedback" hidden></div>
+              <div class="quiz-summary-box" id="quizSummaryBox" hidden></div>
+            </div>
+          </div>
+        </div>
+
         <!-- Leaderboard -->
         <aside class="leaderboard-panel glass-panel" id="leaderboardPanel">
           <div class="lb-header">
             <div>
               <h3>Bảng Xếp Hạng</h3>
-              <p>Xếp hạng Best Score của các người chơi</p>
+              <p>Xếp hạng Best Score của tất cả người chơi</p>
             </div>
+            <span class="lb-live-badge" id="lbLiveBadge" title="Cập nhật liên tục theo thời gian thực &amp; mỗi 5 phút">● Trực tiếp</span>
           </div>
           <div class="lb-filter-tabs" id="lbFilterTabs">
             <button type="button" class="lb-tab active" data-lb-level="all">Tất cả</button>
@@ -931,9 +1053,12 @@
   <script src="elements_data.js?v=20261204d"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="auth.js?v=20261204f"></script>
   <script src="solubility.js?v=20261204b"></script>
-  <script src="games.js?v=20261204b"></script>
-  <script src="app.js?v=20261204b"></script>
+  <script src="games.js?v=20261204h"></script>
+  <script src="game_balance.js?v=20261204h"></script>
+  <script src="game_quiz.js?v=20261204h"></script>
+  <script src="app.js?v=20261204h"></script>
 </body>
 </html>

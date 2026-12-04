@@ -4734,6 +4734,14 @@ code {
   top: 86px;
 }
 
+.lb-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .lb-header h3 {
   font-size: 1.05rem;
   color: #f8fafc;
@@ -4743,7 +4751,28 @@ code {
 .lb-header p {
   font-size: 0.78rem;
   color: var(--text-secondary);
-  margin-bottom: 12px;
+  margin-bottom: 0;
+}
+
+.lb-live-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  white-space: nowrap;
+}
+
+.lb-live-badge.local {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.lb-row.is-me {
+  box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.7);
 }
 
 .lb-filter-tabs {
@@ -4996,4 +5025,383 @@ code {
 .auth-dialog.provider-theme-github .auth-submit-btn {
   background: #238636;
   box-shadow: 0 4px 14px rgba(35, 134, 54, 0.35);
+}
+
+
+/* =========================================================
+   CHEMISTRY LAB ARENAS (GAME 2: BALANCE & GAME 3: QUIZ)
+   ========================================================= */
+.game-hub-card {
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.game-hub-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.game-hub-badge.lab {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.bal-mode-btn,
+.quiz-mode-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  padding: 7px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  transition: all 0.2s ease;
+}
+
+.bal-mode-btn strong,
+.quiz-mode-btn strong {
+  font-size: 0.82rem;
+}
+
+.bal-mode-btn small,
+.quiz-mode-btn small {
+  font-size: 0.68rem;
+  opacity: 0.85;
+}
+
+.bal-mode-btn.active,
+.quiz-mode-btn.active {
+  background: linear-gradient(135deg, #0284c7, #4f46e5);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+}
+
+.lab-stage {
+  display: grid;
+  grid-template-columns: 132px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.lab-flask-col {
+  display: flex;
+  justify-content: center;
+}
+
+.lab-flask-box {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 16px;
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.lab-flask-box.success {
+  border-color: rgba(16, 185, 129, 0.7);
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.28);
+}
+
+.lab-flask-box.error {
+  border-color: rgba(244, 63, 94, 0.7);
+  box-shadow: 0 0 20px rgba(244, 63, 94, 0.22);
+}
+
+.lab-bubble {
+  opacity: 0;
+}
+
+.lab-flask-box.bubbling .lab-bubble {
+  animation: labBubbleUp 1.1s ease-in-out infinite;
+}
+
+.lab-flask-box.bubbling .b2 {
+  animation-delay: 0.25s;
+}
+
+.lab-flask-box.bubbling .b3 {
+  animation-delay: 0.5s;
+}
+
+@keyframes labBubbleUp {
+  0% { transform: translateY(6px) scale(0.7); opacity: 0; }
+  45% { opacity: 0.9; }
+  100% { transform: translateY(-28px) scale(1.15); opacity: 0; }
+}
+
+.lab-status-text {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #7dd3fc;
+  text-align: center;
+}
+
+.lab-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lab-placeholder {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  text-align: center;
+  padding: 24px 12px;
+}
+
+.bal-equation-box {
+  background: rgba(7, 11, 23, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 16px;
+  padding: 18px 16px;
+}
+
+.bal-level-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  margin-bottom: 12px;
+}
+
+.bal-eq-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bal-term {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 11px;
+  padding: 6px 10px;
+}
+
+.bal-coeff-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.bal-step-btn {
+  appearance: none;
+  width: 24px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bal-step-btn:hover {
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.bal-coeff-input {
+  width: 34px;
+  height: 28px;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(7, 11, 23, 0.95);
+  color: #7dd3fc;
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 800;
+  outline: none;
+}
+
+.bal-formula {
+  font-family: var(--font-mono);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.bal-op {
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.bal-atom-tracker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.atom-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fcd34d;
+}
+
+.atom-pill.balanced {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.48);
+  color: #6ee7b7;
+}
+
+.bal-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lab-feedback {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.lab-feedback.ok {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #a7f3d0;
+}
+
+.lab-feedback.err {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #fecdd3;
+}
+
+/* Game 3: Reflex Quiz */
+.quiz-question-box {
+  background: rgba(7, 11, 23, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 16px;
+  padding: 18px;
+}
+
+.quiz-q-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.18);
+  color: #d8b4fe;
+  margin-bottom: 8px;
+}
+
+.quiz-q-title {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.45;
+}
+
+.quiz-options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.quiz-opt-btn {
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.86);
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 13px 14px;
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.quiz-opt-btn:hover:not(:disabled) {
+  border-color: #38bdf8;
+  background: rgba(30, 41, 59, 0.95);
+  transform: translateY(-1px);
+}
+
+.quiz-opt-btn.correct {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #10b981;
+  color: #a7f3d0;
+}
+
+.quiz-opt-btn.wrong {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: #f43f5e;
+  color: #fecdd3;
+}
+
+.quiz-summary-box {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 16px;
+  padding: 18px;
+}
+
+.quiz-summary-box h3 {
+  font-size: 1.1rem;
+  color: #fff;
+  margin-bottom: 6px;
+}
+
+.quiz-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.quiz-review-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(7, 11, 23, 0.72);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+@media (max-width: 768px) {
+  .lab-stage {
+    grid-template-columns: 1fr;
+  }
+
+  .quiz-options-grid {
+    grid-template-columns: 1fr;
+  }
 }
