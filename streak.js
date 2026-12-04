@@ -1,0 +1,244 @@
+/**
+ * streak.js — Hệ thống Chuỗi Học Tập (Lịch tháng, icon lửa/mạng nhện, reset sau 12h00 đêm & Mini Pop-up)
+ */
+(function () {
+  "use strict";
+
+  const STREAK_KEY = "tracuunguyento_streak_v1";
+  const SESSION_KEY = "tracuunguyento_session_v1";
+  const MIN_STREAK_DAYS = 3;
+
+  function getPlayerId() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.userId ? parsed.userId : "guest_local";
+    } catch {
+      return "guest_local";
+    }
+  }
+
+  function toDateKey(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function loadAllStreaks() {
+    try {
+      const raw = localStorage.getItem(STREAK_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveAllStreaks(map) {
+    localStorage.setItem(STREAK_KEY, JSON.stringify(map));
+  }
+
+  function getCompletedSet(playerId) {
+    const map = loadAllStreaks();
+    const arr = Array.isArray(map[playerId]) ? map[playerId] : [];
+    return new Set(arr);
+  }
+
+  function computeStreakState(playerId) {
+    const set = getCompletedSet(playerId);
+    const now = new Date();
+    const todayKey = toDateKey(now);
+    const completedToday = set.has(todayKey);
+
+    let count = 0;
+    const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (!completedToday) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    while (set.has(toDateKey(cursor))) {
+      count += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    const isUnlocked = count >= MIN_STREAK_DAYS;
+    // Sau 12h00 đêm (completedToday === false) chuỗi tạm tắt (màu xám) cho đến khi hoàn thành câu đố
+    const isLitNow = isUnlocked && completedToday;
+
+    return {
+      count,
+      completedToday,
+      isUnlocked,
+      isLitNow,
+      completedSet: set,
+      todayKey
+    };
+  }
+
+  function renderStreakUI() {
+    const playerId = getPlayerId();
+    const st = computeStreakState(playerId);
+
+    // 1. Trigger pill & Corner badge
+    const trigFlame = document.getElementById("streakTriggerFlame");
+    const trigText = document.getElementById("streakTriggerText");
+    const cornerFlame = document.getElementById("streakCornerFlame");
+    const cornerCount = document.getElementById("streakCornerCount");
+
+    if (trigFlame) {
+      trigFlame.classList.toggle("lit", st.isLitNow);
+      trigFlame.classList.toggle("gray", !st.isLitNow);
+    }
+    if (trigText) {
+      trigText.textContent = `Chuỗi: ${st.count} ngày`;
+    }
+    if (cornerFlame) {
+      cornerFlame.classList.toggle("lit", st.isLitNow);
+      cornerFlame.classList.toggle("gray", !st.isLitNow);
+    }
+    if (cornerCount) {
+      cornerCount.textContent = `${st.count} ngày liên tiếp`;
+    }
+
+    // 2. Mini Pop-up content
+    const popFlame = document.getElementById("streakPopupFlame");
+    const popDays = document.getElementById("streakPopupDays");
+    const popStatus = document.getElementById("streakPopupStatus");
+    const popDesc = document.getElementById("streakPopupDesc");
+
+    if (popFlame) {
+      popFlame.classList.toggle("lit", st.isLitNow);
+      popFlame.classList.toggle("gray", !st.isLitNow);
+    }
+    if (popDays) {
+      popDays.textContent = String(st.count);
+    }
+    if (popStatus) {
+      if (st.isLitNow) {
+        popStatus.textContent = "Chuỗi đang cháy rực rỡ!";
+      } else if (st.isUnlocked && !st.completedToday) {
+        popStatus.textContent = "Đã qua 12h00 đêm — Tạm tắt";
+      } else {
+        popStatus.textContent = `Cần tối thiểu ${MIN_STREAK_DAYS} ngày liên tiếp (${st.count}/${MIN_STREAK_DAYS})`;
+      }
+    }
+    if (popDesc) {
+      if (st.isLitNow) {
+        popDesc.textContent = "Bạn đã hoàn thành câu đố hôm nay! Tiếp tục duy trì chuỗi vào ngày mai nhé.";
+      } else if (st.isUnlocked && !st.completedToday) {
+        popDesc.textContent = "Hoàn thành 1 lượt câu đố/trò chơi hôm nay để thắp lại ngọn lửa chuỗi của bạn.";
+      } else {
+        popDesc.textContent = "Hoàn thành ít nhất 1 trò chơi mỗi ngày trong 3 ngày liên tiếp để mở khóa ngọn lửa chuỗi.";
+      }
+    }
+
+    // 3. Calendar grid (Tháng hiện tại)
+    const grid = document.getElementById("streakCalGrid");
+    if (!grid) return;
+
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const todayDate = now.getDate();
+    const firstDay = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    // Monday = 0 .. Sunday = 6
+    const startOffset = (firstDay.getDay() + 6) % 7;
+
+    let html = "";
+    for (let i = 0; i < startOffset; i++) {
+      html += `<div class="streak-day-cell empty" aria-hidden="true"></div>`;
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const key = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const isLitDay = st.completedSet.has(key);
+      const isPastMissed = day < todayDate && !isLitDay;
+      const isToday = day === todayDate;
+
+      let cls = "streak-day-cell";
+      let icon = "";
+      if (isLitDay) {
+        cls += " lit";
+        icon = `<span class="streak-day-icon" title="Đã thắp chuỗi">🔥</span>`;
+      } else if (isPastMissed) {
+        cls += " missed";
+        icon = `<span class="streak-day-icon" title="Chưa làm câu đố">🕸️</span>`;
+      } else if (isToday) {
+        cls += " today";
+        icon = `<span class="streak-day-icon" title="Hôm nay (Chưa hoàn thành)" style="opacity:0.45;">🔥</span>`;
+      } else {
+        icon = `<span class="streak-day-icon" style="opacity:0.2;">·</span>`;
+      }
+
+      html += `
+        <div class="${cls}" title="Ngày ${day}/${month + 1}/${year}">
+          <span class="streak-day-num">${day}</span>
+          ${icon}
+        </div>
+      `;
+    }
+
+    grid.innerHTML = html;
+  }
+
+  function showMiniPopup() {
+    const popup = document.getElementById("streakMiniPopup");
+    if (!popup) return;
+    renderStreakUI();
+    popup.hidden = false;
+  }
+
+  function hideMiniPopup() {
+    const popup = document.getElementById("streakMiniPopup");
+    if (popup) popup.hidden = true;
+  }
+
+  function recordTodayCompletion() {
+    const playerId = getPlayerId();
+    const map = loadAllStreaks();
+    const arr = Array.isArray(map[playerId]) ? map[playerId] : [];
+    const todayKey = toDateKey(new Date());
+    if (!arr.includes(todayKey)) {
+      arr.push(todayKey);
+      map[playerId] = arr;
+      saveAllStreaks(map);
+    }
+    renderStreakUI();
+    showMiniPopup();
+  }
+
+  window.ChemLabStreak = {
+    recordTodayCompletion,
+    renderStreakUI,
+    showMiniPopup
+  };
+
+  function initStreak() {
+    document.getElementById("streakTriggerBtn")?.addEventListener("click", () => {
+      const popup = document.getElementById("streakMiniPopup");
+      if (popup?.hidden) showMiniPopup();
+      else hideMiniPopup();
+    });
+
+    document.getElementById("closeStreakPopupBtn")?.addEventListener("click", hideMiniPopup);
+
+    window.addEventListener("ntvt-auth-changed", renderStreakUI);
+    window.addEventListener("storage", renderStreakUI);
+
+    // Tự động kiểm tra qua 12h00 đêm mỗi 30 giây
+    let lastDayKey = toDateKey(new Date());
+    setInterval(() => {
+      const currentKey = toDateKey(new Date());
+      if (currentKey !== lastDayKey) {
+        lastDayKey = currentKey;
+        renderStreakUI();
+      }
+    }, 30000);
+
+    renderStreakUI();
+  }
+
+  document.addEventListener("DOMContentLoaded", initStreak);
+})();

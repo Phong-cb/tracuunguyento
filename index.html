@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261204i" />
+  <link rel="stylesheet" href="styles.css?v=20261204n" />
 </head>
 <body>
   <!-- Ambient Cosmic Background -->
@@ -574,9 +574,33 @@
           <h2>Game Giáo Dục Hóa Học</h2>
           <p>Học nhanh tên nguyên tố, hình ảnh thực tế và rèn luyện trí nhớ qua các thử thách tính điểm &amp; bảng xếp hạng.</p>
         </div>
-        <div class="games-player-chip" id="gamesPlayerChip">
-          <!-- Rendered by games.js -->
+        <div class="games-header-right">
+          <button type="button" class="streak-trigger-pill" id="streakTriggerBtn" title="Xem pop-up Chuỗi học tập">
+            <span class="streak-flame-icon gray" id="streakTriggerFlame">🔥</span>
+            <span id="streakTriggerText">Chuỗi: 0 ngày</span>
+          </button>
+          <div class="games-player-chip" id="gamesPlayerChip">
+            <!-- Rendered by games.js -->
+          </div>
         </div>
+      </div>
+
+      <!-- Cuốn Lịch Chuỗi Học Tập -->
+      <div class="streak-calendar-card glass-panel" id="streakCalendarCard">
+        <div class="streak-cal-header">
+          <div class="streak-cal-title">
+            <h3>📅 Cuốn Lịch Chuỗi Học Tập</h3>
+            <p id="streakCalSub">Hoàn thành tối thiểu 3 ngày liên tiếp để mở khóa chuỗi lửa. Sau 12h00 đêm chuỗi sẽ tạm tắt cho đến khi hoàn thành câu đố hôm nay.</p>
+          </div>
+          <div class="streak-corner-badge" id="streakCornerBadge">
+            <span class="streak-flame-icon gray" id="streakCornerFlame">🔥</span>
+            <strong id="streakCornerCount">0 ngày liên tiếp</strong>
+          </div>
+        </div>
+        <div class="streak-cal-weekdays">
+          <span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span>
+        </div>
+        <div class="streak-cal-grid" id="streakCalGrid"></div>
       </div>
 
       <!-- Game Hub Cards -->
@@ -673,15 +697,15 @@
             <div class="game-level-switch" role="group" aria-label="Chế độ cân bằng">
               <button type="button" class="bal-mode-btn active" data-bal-mode="all">
                 <strong>Hỗn hợp</strong>
-                <small>25 phương trình</small>
+                <small>Kho tự sinh 80+ PT</small>
               </button>
               <button type="button" class="bal-mode-btn" data-bal-mode="basic">
                 <strong>Vô cơ cơ bản</strong>
-                <small>15 phương trình</small>
+                <small>60+ phương trình</small>
               </button>
               <button type="button" class="bal-mode-btn" data-bal-mode="redox">
                 <strong>Oxi hóa - Khử</strong>
-                <small>10 phương trình</small>
+                <small>20+ phương trình</small>
               </button>
             </div>
             <div class="game-action-btns">
@@ -1049,6 +1073,31 @@
 
       <div class="profile-info-card" id="profileInfoCard"></div>
 
+      <!-- Chỉnh sửa Tên hiển thị & Avatar -->
+      <form class="profile-edit-form" id="profileEditForm">
+        <div class="auth-field">
+          <label for="profileEditName">Đổi tên hiển thị</label>
+          <input type="text" id="profileEditName" placeholder="Nhập tên hiển thị mới..." minlength="2" maxlength="40" required />
+        </div>
+        <div class="auth-field">
+          <label>Chọn Avatar có sẵn hoặc tải ảnh lên</label>
+          <div class="avatar-preset-grid" id="avatarPresetGrid">
+            <button type="button" class="avatar-preset-btn" data-avatar-preset="" title="Chữ cái đầu mặc định">Aa</button>
+            <button type="button" class="avatar-preset-btn" data-avatar-preset="preset:⚛️|#0284c7" title="Nguyên tử">⚛️</button>
+            <button type="button" class="avatar-preset-btn" data-avatar-preset="preset:🧪|#10b981" title="Ống nghiệm">🧪</button>
+            <button type="button" class="avatar-preset-btn" data-avatar-preset="preset:🔬|#8b5cf6" title="Kính hiển vi">🔬</button>
+            <button type="button" class="avatar-preset-btn" data-avatar-preset="preset:🧬|#ec4899" title="DNA">🧬</button>
+            <button type="button" class="avatar-preset-btn" data-avatar-preset="preset:🚀|#f59e0b" title="Tên lửa">🚀</button>
+            <button type="button" class="avatar-preset-btn" data-avatar-preset="preset:🌟|#eab308" title="Ngôi sao">🌟</button>
+            <label class="avatar-upload-btn" title="Tải ảnh từ thiết bị">
+              <span>📷 Tải ảnh</span>
+              <input type="file" id="profileAvatarFile" accept="image/*" hidden />
+            </label>
+          </div>
+        </div>
+        <button type="submit" class="auth-submit-btn" id="profileSaveBtn">Lưu tên &amp; Avatar</button>
+      </form>
+
       <div class="profile-section">
         <h3>Danh sách tài khoản đã lưu (<span id="savedAccountsCount">0</span>)</h3>
         <div class="saved-accounts-list" id="savedAccountsList"></div>
@@ -1063,6 +1112,17 @@
 
   <!-- Floating Auth Toast -->
   <div class="auth-toast" id="authToast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Mini Pop-up Chuỗi Học Tập -->
+  <div class="streak-mini-popup glass-panel" id="streakMiniPopup" role="dialog" aria-label="Chuỗi học tập" hidden>
+    <button type="button" class="streak-popup-close" id="closeStreakPopupBtn" aria-label="Đóng pop-up chuỗi">×</button>
+    <div class="streak-popup-flame-wrap">
+      <div class="streak-popup-flame gray" id="streakPopupFlame">🔥</div>
+    </div>
+    <div class="streak-popup-days"><strong id="streakPopupDays">0</strong> ngày</div>
+    <div class="streak-popup-title" id="streakPopupStatus">Chưa mở chuỗi (Cần tối thiểu 3 ngày)</div>
+    <p class="streak-popup-desc" id="streakPopupDesc">Hoàn thành câu đố mỗi ngày để thắp lửa. Sau 12h00 đêm ngọn lửa sẽ chuyển xám cho tới khi bạn hoàn thành bài mới.</p>
+  </div>
 
   <!-- Footer -->
   <footer class="app-footer">
@@ -1082,11 +1142,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="auth.js?v=20261204f"></script>
-  <script src="solubility.js?v=20261204b"></script>
-  <script src="games.js?v=20261204h"></script>
-  <script src="game_balance.js?v=20261204h"></script>
-  <script src="game_quiz.js?v=20261204h"></script>
-  <script src="app.js?v=20261204i"></script>
+  <script src="auth.js?v=20261204k"></script>
+  <script src="solubility.js?v=20261204k"></script>
+  <script src="games.js?v=20261204n"></script>
+  <script src="streak.js?v=20261204n"></script>
+  <script src="game_balance.js?v=20261204n"></script>
+  <script src="game_quiz.js?v=20261204n"></script>
+  <script src="app.js?v=20261204j"></script>
 </body>
 </html>

@@ -157,6 +157,7 @@
       return {
         playerId: acc.id,
         playerName: acc.name,
+        playerAvatar: acc.photoURL || "",
         provider: acc.provider || "email",
         isGuest: false
       };
@@ -164,6 +165,7 @@
     return {
       playerId: "guest_local",
       playerName: "Khách",
+      playerAvatar: "",
       provider: "guest",
       isGuest: true
     };
@@ -330,6 +332,7 @@
       game: gameKey,
       playerId: player.playerId,
       playerName: player.playerName,
+      playerAvatar: player.playerAvatar || "",
       provider: player.provider,
       level: levelKey,
       bestScore: totalScore,
@@ -345,6 +348,7 @@
         entries[idx] = record;
       } else {
         entries[idx].playerName = player.playerName;
+        entries[idx].playerAvatar = player.playerAvatar || entries[idx].playerAvatar || "";
       }
     } else {
       entries.push(record);
@@ -495,10 +499,14 @@
         const subExtra = entry.metaText
           ? entry.metaText
           : `+${entry.timeBonus || 0}đ thưởng`;
+        const avatarHtml = typeof window.renderNtvtAvatarHtml === "function"
+          ? window.renderNtvtAvatarHtml(entry.playerName, entry.playerAvatar, "lb-avatar")
+          : `<div class="lb-avatar">${escapeHtml((entry.playerName || "U").slice(0, 2).toUpperCase())}</div>`;
         return `
           <div class="lb-row ${rankClass} ${isMe ? "is-me" : ""}">
             <div class="lb-left">
               <span class="lb-rank">#${rank}</span>
+              ${avatarHtml}
               <div class="lb-info">
                 <strong>${escapeHtml(entry.playerName)}${isMe ? " (Bạn)" : ""}</strong>
                 <small>${escapeHtml(lvlLabel)} • ${escapeHtml(pLabel)} • ${escapeHtml(subExtra)}</small>
@@ -714,6 +722,9 @@
 
     if (totalScore > 0) {
       upsertLeaderboardEntry(player, currentLevel, totalScore, matchScore, timeBonus, completedInTime ? remainingSeconds : 0);
+    }
+    if (completedInTime) {
+      window.ChemLabStreak?.recordTodayCompletion();
     }
 
     updateHUD();

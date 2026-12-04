@@ -5658,3 +5658,439 @@ code {
     content-visibility: auto;
   }
 }
+
+
+/* =========================================================
+   PERIODIC TABLE HOVER SPOTLIGHT, GLOW, DIMMING & MINI 3D MODEL
+   ========================================================= */
+@media (hover: hover) {
+  .periodic-board .el-tile {
+    transition:
+      transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.22s ease,
+      filter 0.26s ease,
+      opacity 0.26s ease;
+  }
+
+  .periodic-board:has(.el-tile:hover) .el-tile:not(:hover) {
+    filter: brightness(0.42) saturate(0.6);
+    opacity: 0.55;
+  }
+
+  .periodic-board:has(.el-tile:hover) .group-header-cell,
+  .periodic-board:has(.el-tile:hover) .period-header-cell,
+  .periodic-board:has(.el-tile:hover) .series-marker {
+    opacity: 0.5;
+    transition: opacity 0.24s ease;
+  }
+
+  .periodic-board .el-tile:hover {
+    transform: scale(1.16) translateY(-4px);
+    z-index: 35 !important;
+    border-color: #ffffff;
+    box-shadow:
+      0 0 0 2px var(--el-color, #38bdf8),
+      0 0 24px color-mix(in srgb, var(--el-color, #38bdf8) 85%, transparent),
+      0 14px 30px rgba(0, 0, 0, 0.72);
+  }
+}
+
+.tile-hover-3d-popover {
+  position: fixed;
+  z-index: 80;
+  pointer-events: none;
+  width: 98px;
+  height: 98px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(30, 41, 59, 0.92), rgba(7, 11, 23, 0.96));
+  border: 1.5px solid color-mix(in srgb, var(--el-color, #38bdf8) 75%, #ffffff);
+  box-shadow:
+    0 0 26px color-mix(in srgb, var(--el-color, #38bdf8) 55%, transparent),
+    0 10px 24px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -100%) scale(0.86);
+  opacity: 0;
+  transition:
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.tile-hover-3d-popover.visible {
+  opacity: 1;
+  transform: translate(-50%, -100%) scale(1);
+}
+
+.tile-hover-3d-popover[hidden] {
+  display: none !important;
+}
+
+.tile-hover-3d-popover model-viewer {
+  width: 92px;
+  height: 92px;
+  --poster-color: transparent;
+  background: transparent;
+  position: relative;
+  z-index: 2;
+}
+
+.mini-atom-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.mini-atom-core {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--el-color, #38bdf8);
+  box-shadow: 0 0 12px var(--el-color, #38bdf8);
+}
+
+.mini-atom-ring {
+  position: absolute;
+  width: 68px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.6px solid color-mix(in srgb, var(--el-color, #38bdf8) 80%, #fff);
+  animation: miniOrbitSpin 2.6s linear infinite;
+}
+
+.mini-atom-ring.r2 {
+  transform: rotate(60deg);
+  animation-duration: 3.2s;
+}
+
+.mini-atom-ring.r3 {
+  transform: rotate(120deg);
+  animation-duration: 3.8s;
+}
+
+@keyframes miniOrbitSpin {
+  0% { transform: rotate(var(--r-deg, 0deg)) rotateY(0deg); }
+  100% { transform: rotate(var(--r-deg, 0deg)) rotateY(360deg); }
+}
+
+
+/* =========================================================
+   PROFILE EDIT (RENAME + AVATAR PICKER) & LEADERBOARD AVATARS
+   ========================================================= */
+.auth-avatar {
+  overflow: hidden;
+}
+
+.auth-avatar img,
+.lb-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-edit-form {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.avatar-preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.avatar-preset-btn,
+.avatar-upload-btn {
+  appearance: none;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  background: rgba(7, 11, 23, 0.85);
+  color: #f8fafc;
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.avatar-upload-btn {
+  font-size: 0.76rem;
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.avatar-preset-btn:hover,
+.avatar-upload-btn:hover {
+  border-color: #38bdf8;
+  transform: translateY(-1px);
+}
+
+.avatar-preset-btn.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.22);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+.lb-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #0284c7, #8b5cf6);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+
+/* =========================================================
+   STUDY STREAK CALENDAR & MINI POP-UP
+   ========================================================= */
+.games-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.streak-trigger-pill {
+  appearance: none;
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 700;
+  padding: 8px 13px;
+  border-radius: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: all 0.2s ease;
+}
+
+.streak-trigger-pill:hover {
+  border-color: #f97316;
+  box-shadow: 0 0 14px rgba(249, 115, 22, 0.3);
+  transform: translateY(-1px);
+}
+
+.streak-flame-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  transition: filter 0.25s ease, transform 0.25s ease;
+}
+
+.streak-flame-icon.gray,
+.streak-popup-flame.gray {
+  filter: grayscale(1) brightness(0.8);
+  opacity: 0.55;
+}
+
+.streak-flame-icon.lit,
+.streak-popup-flame.lit {
+  filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.85));
+}
+
+.streak-calendar-card {
+  border-radius: 18px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+
+.streak-cal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.streak-cal-title h3 {
+  font-size: 1.05rem;
+  color: #f8fafc;
+  margin-bottom: 3px;
+}
+
+.streak-cal-title p {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.streak-corner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  color: #fed7aa;
+  font-size: 0.82rem;
+}
+
+.streak-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 6px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.streak-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.streak-day-cell {
+  min-height: 46px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  position: relative;
+}
+
+.streak-day-cell.empty {
+  background: transparent;
+  border-color: transparent;
+}
+
+.streak-day-cell.lit {
+  border: 1.8px solid #f97316;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(249, 115, 22, 0.14));
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.28);
+}
+
+.streak-day-cell.missed {
+  background: rgba(15, 23, 42, 0.5);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+.streak-day-cell.today {
+  box-shadow: inset 0 0 0 1.5px rgba(56, 189, 248, 0.7);
+}
+
+.streak-day-num {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.streak-day-icon {
+  font-size: 0.92rem;
+  line-height: 1;
+}
+
+/* Mini Pop-up Chuỗi */
+.streak-mini-popup {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  z-index: 120;
+  width: 280px;
+  border-radius: 18px;
+  padding: 18px 18px 16px;
+  text-align: center;
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  box-shadow: 0 18px 44px rgba(2, 6, 23, 0.8);
+  animation: authToastIn 0.24s ease;
+}
+
+.streak-mini-popup[hidden] {
+  display: none !important;
+}
+
+.streak-popup-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.streak-popup-close:hover {
+  color: #fff;
+}
+
+.streak-popup-flame {
+  font-size: 2.8rem;
+  line-height: 1.1;
+  margin-bottom: 4px;
+}
+
+.streak-popup-days {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.streak-popup-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #fdba74;
+  margin: 4px 0 6px;
+}
+
+.streak-popup-desc {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+@media (max-width: 768px) {
+  .streak-mini-popup {
+    left: 16px;
+    right: 16px;
+    width: auto;
+    bottom: 78px;
+  }
+
+  .streak-day-cell {
+    min-height: 40px;
+  }
+}
