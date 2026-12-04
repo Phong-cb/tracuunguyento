@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261204b" />
+  <link rel="stylesheet" href="styles.css?v=20261204i" />
 </head>
 <body>
   <!-- Ambient Cosmic Background -->
@@ -25,6 +25,9 @@
   <header class="app-header">
     <div class="header-container">
       <div class="brand-section">
+        <button type="button" class="hamburger-btn" id="hamburgerMenuBtn" aria-label="Mở menu tất cả tính năng &amp; tài khoản" aria-expanded="false" aria-controls="navDrawer">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
         <div class="brand-logo" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="42" height="42" fill="none">
             <circle cx="32" cy="32" r="6" fill="url(#coreGrad)" />
@@ -72,24 +75,16 @@
           </button>
         </div>
 
-        <!-- Desktop/Laptop View Mode Switcher -->
+        <!-- Desktop/Laptop View Mode Switcher (Core prominent tabs) -->
         <div class="view-switch-group desktop-view-tabs" role="tablist" aria-label="Chế độ hiển thị">
           <div class="desktop-nav-glider" id="desktopNavGlider" aria-hidden="true"></div>
           <button type="button" class="view-btn active" data-view="table" id="tabViewTable" role="tab" aria-selected="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
             <span>Bảng Tuần Hoàn</span>
           </button>
-          <button type="button" class="view-btn" data-view="gallery" id="tabViewGallery" role="tab" aria-selected="false">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
-            <span>Bộ Sưu Tập Ảnh</span>
-          </button>
           <button type="button" class="view-btn" data-view="compare" id="tabViewCompare" role="tab" aria-selected="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
             <span>So Sánh (<span id="compareCountBadge">3</span>)</span>
-          </button>
-          <button type="button" class="view-btn" data-view="qrcodes" id="tabViewQRCodes" role="tab" aria-selected="false">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M18 14h3v3h-3z"/><path d="M14 18h3v3h-3z"/><path d="M18 18h3v3h-3z"/></svg>
-            <span>Mã QR Nguyên Tố</span>
           </button>
           <button type="button" class="view-btn" data-view="model3d" id="tabViewModel3D" role="tab" aria-selected="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><path d="M12 22.08V12"/></svg>
@@ -104,48 +99,84 @@
             <span>Trò Chơi</span>
           </button>
         </div>
-
-        <!-- Account / Auth Control -->
-        <div class="auth-header-slot" id="authHeaderSlot">
-          <button type="button" class="auth-open-btn" id="authOpenBtn">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <span>Đăng nhập</span>
-          </button>
-
-          <div class="auth-user-menu" id="authUserMenu" hidden>
-            <button type="button" class="auth-user-trigger" id="authUserTrigger" aria-expanded="false" aria-haspopup="menu">
-              <span class="auth-avatar" id="authHeaderAvatar">U</span>
-              <span class="auth-user-meta">
-                <strong id="authHeaderName">Người dùng</strong>
-                <small id="authHeaderProvider">E-mail</small>
-              </span>
-              <svg class="auth-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-
-            <div class="auth-dropdown glass-panel" id="authDropdown" role="menu" hidden>
-              <div class="auth-dropdown-head">
-                <div class="auth-avatar lg" id="authDropdownAvatar">U</div>
-                <div class="auth-dropdown-info">
-                  <strong id="authDropdownName">Người dùng</strong>
-                  <span id="authDropdownEmail">user@example.com</span>
-                  <span class="auth-provider-pill" id="authDropdownProvider">E-mail</span>
-                </div>
-              </div>
-              <div class="auth-dropdown-divider"></div>
-              <button type="button" class="auth-dropdown-item" id="openProfileModalBtn" role="menuitem">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                <span>Quản lý &amp; Đổi tài khoản</span>
-              </button>
-              <button type="button" class="auth-dropdown-item danger" id="authLogoutBtn" role="menuitem">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                <span>Đăng xuất</span>
-              </button>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </header>
+
+  <!-- Slide-out Left Navigation & Account Drawer -->
+  <div class="nav-drawer-backdrop" id="navDrawerBackdrop" hidden></div>
+  <aside class="nav-drawer" id="navDrawer" aria-label="Menu tất cả tính năng và tài khoản" hidden>
+    <div class="nav-drawer-top">
+      <div class="nav-drawer-brand">
+        <strong>Nguyên Tố Vũ Trụ</strong>
+        <span>Tất cả tính năng</span>
+      </div>
+      <button type="button" class="modal-close-btn drawer-close-btn" id="closeNavDrawerBtn" aria-label="Đóng menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Account Section inside Drawer -->
+    <div class="drawer-account-box" id="authHeaderSlot">
+      <button type="button" class="auth-open-btn drawer-auth-btn" id="authOpenBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Đăng nhập / Tạo tài khoản</span>
+      </button>
+
+      <div class="auth-user-menu drawer-user-card" id="authUserMenu" hidden>
+        <div class="auth-dropdown-head">
+          <div class="auth-avatar lg" id="authHeaderAvatar">U</div>
+          <div class="auth-dropdown-info">
+            <strong id="authHeaderName">Người dùng</strong>
+            <span id="authDropdownEmail">user@example.com</span>
+            <span class="auth-provider-pill" id="authHeaderProvider">E-mail</span>
+          </div>
+        </div>
+        <div class="drawer-user-actions">
+          <button type="button" class="auth-dropdown-item" id="openProfileModalBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Hồ sơ tài khoản</span>
+          </button>
+          <button type="button" class="auth-dropdown-item danger" id="authLogoutBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>Đăng xuất</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-section-label">Tất cả tính năng</div>
+    <nav class="drawer-nav-list" aria-label="Danh sách tính năng">
+      <button type="button" class="drawer-nav-item view-btn active" data-view="table">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Bảng Tuần Hoàn</span>
+      </button>
+      <button type="button" class="drawer-nav-item view-btn" data-view="gallery" id="tabViewGallery">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+        <span>Bộ Sưu Tập Ảnh</span>
+      </button>
+      <button type="button" class="drawer-nav-item view-btn" data-view="compare">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
+        <span>So Sánh Nguyên Tố</span>
+      </button>
+      <button type="button" class="drawer-nav-item view-btn" data-view="qrcodes" id="tabViewQRCodes">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M18 14h3v3h-3z"/><path d="M14 18h3v3h-3z"/><path d="M18 18h3v3h-3z"/></svg>
+        <span>Mã QR &amp; In Bảng 1 Trang</span>
+      </button>
+      <button type="button" class="drawer-nav-item view-btn" data-view="model3d">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><path d="M12 22.08V12"/></svg>
+        <span>Mô Hình 3D</span>
+      </button>
+      <button type="button" class="drawer-nav-item view-btn" data-view="solubility">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6"/><path d="M10 3v5l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M6.5 14h11"/></svg>
+        <span>Bảng Tính Tan</span>
+      </button>
+      <button type="button" class="drawer-nav-item view-btn" data-view="games">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4"/><path d="M8 10v4"/><circle cx="15" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg>
+        <span>Trò Chơi Hóa Học</span>
+      </button>
+    </nav>
+  </aside>
 
   <!-- Main Workspace -->
   <main class="main-container">
@@ -760,6 +791,11 @@
             </div>
             <span class="lb-live-badge" id="lbLiveBadge" title="Cập nhật liên tục theo thời gian thực &amp; mỗi 5 phút">● Trực tiếp</span>
           </div>
+          <div class="lb-game-tabs" id="lbGameTabs" role="tablist" aria-label="Chọn bảng xếp hạng theo game">
+            <button type="button" class="lb-game-tab active" data-lb-game="memory">Lật thẻ</button>
+            <button type="button" class="lb-game-tab" data-lb-game="balance">Cân bằng</button>
+            <button type="button" class="lb-game-tab" data-lb-game="quiz">Đoán Ký Hiệu</button>
+          </div>
           <div class="lb-filter-tabs" id="lbFilterTabs">
             <button type="button" class="lb-tab active" data-lb-level="all">Tất cả</button>
             <button type="button" class="lb-tab" data-lb-level="easy">Dễ</button>
@@ -781,21 +817,13 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
       <span>Bảng T.Hoàn</span>
     </button>
-    <button type="button" class="mob-nav-item view-btn" data-view="gallery">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
-      <span>Thư Viện Ảnh</span>
-    </button>
-    <button type="button" class="mob-nav-item view-btn" data-view="qrcodes">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M18 14h3v3h-3z"/><path d="M14 18h3v3h-3z"/><path d="M18 18h3v3h-3z"/></svg>
-      <span>Mã QR</span>
+    <button type="button" class="mob-nav-item view-btn" data-view="compare">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
+      <span>So Sánh</span>
     </button>
     <button type="button" class="mob-nav-item view-btn" data-view="model3d">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><path d="M12 22.08V12"/></svg>
       <span>3D</span>
-    </button>
-    <button type="button" class="mob-nav-item view-btn" data-view="compare">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
-      <span>So Sánh</span>
     </button>
     <button type="button" class="mob-nav-item view-btn" data-view="solubility">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6"/><path d="M10 3v5l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M6.5 14h11"/></svg>
@@ -1059,6 +1087,6 @@
   <script src="games.js?v=20261204h"></script>
   <script src="game_balance.js?v=20261204h"></script>
   <script src="game_quiz.js?v=20261204h"></script>
-  <script src="app.js?v=20261204h"></script>
+  <script src="app.js?v=20261204i"></script>
 </body>
 </html>

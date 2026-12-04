@@ -16,6 +16,7 @@
   };
 
   let currentLevel = "easy";
+  let currentLbGame = "memory";
   let currentLbFilter = "all";
   let remoteLeaderboardEntries = [];
   let isFirestoreLive = false;
@@ -233,12 +234,16 @@
       return localEntries;
     }
     const merged = new Map();
-    localEntries.forEach((e) => merged.set(`${e.playerId}_${e.level}`, e));
+    localEntries.forEach((e) => {
+      const g = e.game || "memory";
+      merged.set(`${g}_${e.playerId}_${e.level}`, { ...e, game: g });
+    });
     remoteLeaderboardEntries.forEach((e) => {
-      const k = `${e.playerId}_${e.level}`;
+      const g = e.game || "memory";
+      const k = `${g}_${e.playerId}_${e.level}`;
       const existing = merged.get(k);
       if (!existing || e.bestScore >= existing.bestScore) {
-        merged.set(k, e);
+        merged.set(k, { ...e, game: g });
       }
     });
     return Array.from(merged.values());
@@ -313,21 +318,25 @@
     }, 5 * 60 * 1000);
   }
 
-  function upsertLeaderboardEntry(player, levelKey, totalScore, matchScore, timeBonus, timeRemaining) {
+  function submitGameScore(gameKey, levelKey, totalScore, extraMeta = {}) {
+    if (!totalScore || totalScore <= 0) return;
+    const player = getPlayerIdentity();
     const entries = loadLeaderboard();
     const idx = entries.findIndex(
-      (e) => e.playerId === player.playerId && e.level === levelKey
+      (e) => (e.game || "memory") === gameKey && e.playerId === player.playerId && e.level === levelKey
     );
 
     const record = {
+      game: gameKey,
       playerId: player.playerId,
       playerName: player.playerName,
       provider: player.provider,
       level: levelKey,
       bestScore: totalScore,
-      matchScore,
-      timeBonus,
-      timeRemaining,
+      matchScore: extraMeta.matchScore ?? totalScore,
+      timeBonus: extraMeta.timeBonus ?? 0,
+      timeRemaining: extraMeta.timeRemaining ?? 0,
+      metaText: extraMeta.metaText || "",
       updatedAt: new Date().toISOString()
     };
 
@@ -341,12 +350,14 @@
       entries.push(record);
     }
 
-    entries.sort((a, b) => b.bestScore - a.bestScore || b.timeRemaining - a.timeRemaining);
+    entries.sort((a, b) => b.bestScore - a.bestScore || (b.timeRemaining || 0) - (a.timeRemaining || 0));
     saveLeaderboard(entries);
+    renderLeaderboard();
 
-    // Đồng bộ lên Cloud Firestore để tất cả người chơi khác đều thấy
     if (fbDb) {
-      const docId = `${player.playerId}_${levelKey}`;
+      const docId = gameKey === "memory"
+        ? `${player.playerId}_${levelKey}`
+        : `${gameKey}_${player.playerId}_${levelKey}`;
       const docRef = fbDb.collection("leaderboard").doc(docId);
       docRef
         .get()
@@ -359,6 +370,14 @@
         })
         .catch(() => {});
     }
+  }
+
+  window.ChemLabLeaderboard = {
+    submitScore: submitGameScore
+  };
+
+  function upsertLeaderboardEntry(player, levelKey, totalScore, matchScore, timeBonus, timeRemaining) {
+    submitGameScore("memory", levelKey, totalScore, { matchScore, timeBonus, timeRemaining });
   }
 
   function formatMMSS(sec) {
@@ -429,14 +448,16 @@
     if (!listEl) return;
 
     const currentPlayer = getPlayerIdentity();
-    const allEntries = mergeLeaderboardSources();
+    const allEntries = mergeLeaderboardSources().filter(
+      (e) => (e.game || "memory") === currentLbGame
+    );
     const filtered = (
       currentLbFilter === "all"
         ? allEntries
         : allEntries.filter((e) => e.level === currentLbFilter)
     )
       .slice()
-      .sort((a, b) => b.bestScore - a.bestScore || b.timeRemaining - a.timeRemaining)
+      .sort((a, b) => b.bestScore - a.bestScore || (b.timeRemaining || 0) - (a.timeRemaining || 0))
       .slice(0, 30);
 
     if (filtered.length === 0) {
@@ -452,20 +473,35 @@
       guest: "Khách"
     };
 
+    const modeLabels = {
+      easy: "Dễ",
+      medium: "Trung bình",
+      hard: "Khó",
+      all: "Hỗn hợp",
+      basic: "Vô cơ cơ bản",
+      redox: "Oxi hóa - Khử",
+      mixed: "Hỗn hợp",
+      solubility: "Kết tủa & Độ tan",
+      elements: "118 Nguyên tố"
+    };
+
     listEl.innerHTML = filtered
       .map((entry, idx) => {
         const rank = idx + 1;
         const rankClass = rank <= 3 ? `top-${rank}` : "";
         const isMe = entry.playerId === currentPlayer.playerId;
-        const lvlLabel = LEVELS[entry.level]?.label || entry.level;
+        const lvlLabel = modeLabels[entry.level] || entry.level;
         const pLabel = providerLabels[entry.provider] || entry.provider;
+        const subExtra = entry.metaText
+          ? entry.metaText
+          : `+${entry.timeBonus || 0}đ thưởng`;
         return `
           <div class="lb-row ${rankClass} ${isMe ? "is-me" : ""}">
             <div class="lb-left">
               <span class="lb-rank">#${rank}</span>
               <div class="lb-info">
                 <strong>${escapeHtml(entry.playerName)}${isMe ? " (Bạn)" : ""}</strong>
-                <small>${escapeHtml(lvlLabel)} • ${escapeHtml(pLabel)} • +${entry.timeBonus}đ thưởng</small>
+                <small>${escapeHtml(lvlLabel)} • ${escapeHtml(pLabel)} • ${escapeHtml(subExtra)}</small>
               </div>
             </div>
             <div class="lb-score">${entry.bestScore} đ</div>
@@ -743,6 +779,57 @@
     if (target !== "memory") {
       stopBgMusic();
     }
+    setLeaderboardGame(target);
+  }
+
+  function setLeaderboardGame(gameKey) {
+    if (!gameKey) return;
+    currentLbGame = gameKey;
+    currentLbFilter = "all";
+
+    document.querySelectorAll(".lb-game-tab[data-lb-game]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-lb-game") === gameKey);
+    });
+
+    const filterTabs = document.getElementById("lbFilterTabs");
+    if (filterTabs) {
+      const subFilters = {
+        memory: [
+          { k: "all", label: "Tất cả" },
+          { k: "easy", label: "Dễ" },
+          { k: "medium", label: "Vừa" },
+          { k: "hard", label: "Khó" }
+        ],
+        balance: [
+          { k: "all", label: "Tất cả" },
+          { k: "basic", label: "Vô cơ" },
+          { k: "redox", label: "Oxi hóa" }
+        ],
+        quiz: [
+          { k: "all", label: "Tất cả" },
+          { k: "mixed", label: "Hỗn hợp" },
+          { k: "solubility", label: "Kết tủa" },
+          { k: "elements", label: "118 NT" }
+        ]
+      }[gameKey] || [{ k: "all", label: "Tất cả" }];
+
+      filterTabs.style.gridTemplateColumns = `repeat(${subFilters.length}, 1fr)`;
+      filterTabs.innerHTML = subFilters
+        .map((f, i) => `<button type="button" class="lb-tab ${i === 0 ? "active" : ""}" data-lb-level="${f.k}">${f.label}</button>`)
+        .join("");
+
+      filterTabs.querySelectorAll(".lb-tab[data-lb-level]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentLbFilter = btn.getAttribute("data-lb-level") || "all";
+          filterTabs.querySelectorAll(".lb-tab[data-lb-level]").forEach((b) => {
+            b.classList.toggle("active", b === btn);
+          });
+          renderLeaderboard();
+        });
+      });
+    }
+
+    renderLeaderboard();
   }
 
   function initGames() {
@@ -772,6 +859,12 @@
       } else if (isPlaying) {
         startBgMusic();
       }
+    });
+
+    document.querySelectorAll(".lb-game-tab[data-lb-game]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setLeaderboardGame(btn.getAttribute("data-lb-game"));
+      });
     });
 
     document.querySelectorAll(".lb-tab[data-lb-level]").forEach((btn) => {

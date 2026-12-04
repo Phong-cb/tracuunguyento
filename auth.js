@@ -268,10 +268,20 @@
     if (dropProvider) dropProvider.textContent = `Đăng nhập qua ${providerInfo.label}`;
   }
 
+  function closeNavDrawerIfOpen() {
+    const drawer = document.getElementById("navDrawer");
+    const backdrop = document.getElementById("navDrawerBackdrop");
+    const hBtn = document.getElementById("hamburgerMenuBtn");
+    if (drawer) drawer.hidden = true;
+    if (backdrop) backdrop.hidden = true;
+    if (hBtn) hBtn.setAttribute("aria-expanded", "false");
+  }
+
   function openAuthModal(defaultTab = "login") {
     const modal = document.getElementById("authModal");
     if (!modal) return;
     closeDropdown();
+    closeNavDrawerIfOpen();
     switchAuthTab(defaultTab);
     setAlert("authAlertBox", "");
     modal.hidden = false;
@@ -369,6 +379,7 @@
       return;
     }
     closeDropdown();
+    closeNavDrawerIfOpen();
     renderProfileModal();
     const modal = document.getElementById("accountProfileModal");
     if (modal) {
@@ -586,6 +597,7 @@
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeDropdown();
+        closeNavDrawerIfOpen();
         closeAuthModal();
         closeProfileModal();
       }

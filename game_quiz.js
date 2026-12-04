@@ -365,6 +365,9 @@
     clearInterval(timer);
     window.ChemLabAudio?.playCelebration();
     const acc = questions.length ? Math.round((correctCount / questions.length) * 100) : 0;
+    window.ChemLabLeaderboard?.submitScore("quiz", mode, score, {
+      metaText: `Chính xác ${acc}%`
+    });
 
     const qBox = document.getElementById("quizQuestionBox");
     const optGrid = document.getElementById("quizOptionsGrid");

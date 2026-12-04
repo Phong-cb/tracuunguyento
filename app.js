@@ -2283,7 +2283,7 @@
     const mobBottomNav = document.getElementById("mobileBottomNav") || document.querySelector(".mobile-bottom-nav");
     const mobNavGlider = document.getElementById("mobNavGlider");
     const desktopNavGlider = document.getElementById("desktopNavGlider");
-    const MOB_VIEW_ORDER = ["table", "gallery", "qrcodes", "model3d", "compare", "solubility", "games"];
+    const MOB_VIEW_ORDER = ["table", "compare", "model3d", "solubility", "games"];
     let gliderTimer = null;
 
     function syncNavGliders(animateStretch = false) {
@@ -2369,11 +2369,41 @@
       triggerViewSlide(sectionMap[view], slideDir);
     }
 
+    // Menu 3 gạch ngang bên trái (Navigation Drawer)
+    const hamburgerBtn = document.getElementById("hamburgerMenuBtn");
+    const closeDrawerBtn = document.getElementById("closeNavDrawerBtn");
+    const navDrawer = document.getElementById("navDrawer");
+    const navDrawerBackdrop = document.getElementById("navDrawerBackdrop");
+
+    function openNavDrawer() {
+      if (!navDrawer || !navDrawerBackdrop) return;
+      navDrawer.hidden = false;
+      navDrawerBackdrop.hidden = false;
+      hamburgerBtn?.setAttribute("aria-expanded", "true");
+    }
+
+    function closeNavDrawer() {
+      if (!navDrawer || !navDrawerBackdrop) return;
+      navDrawer.hidden = true;
+      navDrawerBackdrop.hidden = true;
+      hamburgerBtn?.setAttribute("aria-expanded", "false");
+    }
+
+    hamburgerBtn?.addEventListener("click", () => {
+      if (navDrawer?.hidden) openNavDrawer();
+      else closeNavDrawer();
+    });
+    closeDrawerBtn?.addEventListener("click", closeNavDrawer);
+    navDrawerBackdrop?.addEventListener("click", closeNavDrawer);
+
     viewButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const view = btn.getAttribute("data-view");
         const isMob = btn.classList.contains("mob-nav-item");
         activateView(view, isMob);
+        if (btn.classList.contains("drawer-nav-item")) {
+          closeNavDrawer();
+        }
       });
     });
 

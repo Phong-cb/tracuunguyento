@@ -432,6 +432,9 @@
     isActive = false;
     clearInterval(timer);
     window.ChemLabAudio?.playCelebration();
+    window.ChemLabLeaderboard?.submitScore("balance", mode, score, {
+      metaText: `${deck.length} phương trình`
+    });
     setFlaskState("success", "#10b981", "Hoàn thành!");
     const box = document.getElementById("balEquationBox");
     const tracker = document.getElementById("balAtomTracker");
