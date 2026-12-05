@@ -1,11 +1,15 @@
 /**
- * streak.js — Hệ thống Chuỗi Học Tập Đa Thiết Bị (Direct HTTPS REST Sync + Atomic Merge + Auth Gate)
+ * streak.js — Hệ thống Chuỗi Học Tập Đa Thiết Bị (Kiến trúc 4 Tầng v2)
  *
- * Khắc phục triệt để lỗi lệch dữ liệu trên iOS In-App WebView (Google App, Zalo, Safari, Chrome Mobile):
- * - Sử dụng trực tiếp giao thức HTTPS REST API của Cloud Firestore (`fetch` với `cache: "no-store"`
- *   và header `Authorization: Bearer <Firebase_ID_Token>`) kết hợp `appendMissingElements` nguyên tử.
- * - Vượt qua hoàn toàn lỗi kẹt bộ nhớ đệm IndexedDB cục bộ và lỗi nghẽn luồng WebChannel trên iPhone.
- * - Chỉ hiển thị huy hiệu xanh `☁️ Đã đồng bộ đa thiết bị` khi CẢ ĐỌC VÀ GHI lên máy chủ đều trả về HTTP 200 OK.
+ * Tầng 1 — StorageLayer: Lưu trữ bền vững theo từng `uid` trên localStorage (`tracuunguyento_streak_v1`),
+ *          tự động bảo toàn dữ liệu cũ (`guest_local`) khi nâng cấp.
+ * Tầng 2 — StreakCalculator: Tính toán số ngày liên tiếp, mốc mở khóa (>= 3 ngày),
+ *          tự động tạm tắt (màu xám) sau 00:00 mỗi ngày cho tới khi hoàn thành bài mới.
+ * Tầng 3 — CloudSyncEngine: Đồng bộ 2 chiều (Set-Union) qua cả Firebase Firestore SDK (tự giữ Auth Token)
+ *          và Firestore HTTPS REST `no-store` (vượt qua cache IndexedDB trên iOS WebView).
+ *          Timeout cứng 5 giây, không bao giờ treo ở trạng thái "Đang đồng bộ".
+ * Tầng 4 — StreakUIRenderer: Cập nhật đồng nhất Header Pill (Desktop/Mobile), Cuốn lịch vuông,
+ *          Mini Pop-up và huy hiệu chẩn đoán trạng thái đồng bộ đám mây.
  */
 (function () {
   "use strict";
@@ -16,15 +20,25 @@
   const FIREBASE_PROJECT_ID = "tracuunguyento";
   const FIRESTORE_REST_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
   const MIN_STREAK_DAYS = 3;
+  const NETWORK_TIMEOUT_MS = 5000;
 
   const initNow = new Date();
   let viewYear = initNow.getFullYear();
   let viewMonth = initNow.getMonth();
 
-  let syncStatusState = "idle"; // "idle" | "syncing" | "synced" | "error"
-  let syncStatusDetail = "";
-  let syncInFlightPromise = null;
-  let pollIntervalId = null;
+  // =========================================================================
+  // TẦNG 1: STORAGE LAYER & IDENTITY
+  // =========================================================================
+  function toDateKey(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function isValidDateKey(str) {
+    return typeof str === "string" && /^\d{4}-\d{2}-\d{2}$/.test(str);
+  }
 
   function getFirebaseAuthUser() {
     try {
@@ -38,11 +52,17 @@
   }
 
   function getActiveUser() {
-    if (window.NtvtAuth && typeof window.NtvtAuth.getCurrentUser === "function") {
-      const u = window.NtvtAuth.getCurrentUser();
-      if (u) return u;
-    }
     const fbUser = getFirebaseAuthUser();
+    if (window.NtvtAuth && typeof window.NtvtAuth.getCurrentUser === "function") {
+      const localUser = window.NtvtAuth.getCurrentUser();
+      if (localUser) {
+        return {
+          ...localUser,
+          id: fbUser?.uid || localUser.id,
+          email: fbUser?.email || localUser.email || ""
+        };
+      }
+    }
     if (fbUser && fbUser.uid) {
       return {
         id: fbUser.uid,
@@ -71,17 +91,6 @@
     return "streak_email_" + clean.replace(/[^a-z0-9@._-]/g, "_");
   }
 
-  function toDateKey(dateObj) {
-    const y = dateObj.getFullYear();
-    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
-    const d = String(dateObj.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
-
-  function isValidDateKey(str) {
-    return typeof str === "string" && /^\d{4}-\d{2}-\d{2}$/.test(str);
-  }
-
   function loadAllStreaks() {
     try {
       const raw = localStorage.getItem(STREAK_KEY);
@@ -107,19 +116,35 @@
     if (guestDates.length === 0) return;
 
     const userDates = Array.isArray(map[userId]) ? map[userId].filter(isValidDateKey) : [];
-    const merged = Array.from(new Set([...userDates, ...guestDates])).sort();
-    map[userId] = merged;
+    map[userId] = Array.from(new Set([...userDates, ...guestDates])).sort();
     delete map.guest_local;
     saveAllStreaks(map);
   }
 
-  function getCompletedSetForUser(user) {
-    if (!user || !user.id) return new Set();
+  function getLocalDatesForUser(user) {
+    if (!user || !user.id) return [];
     const map = loadAllStreaks();
-    const arr = Array.isArray(map[user.id]) ? map[user.id].filter(isValidDateKey) : [];
-    return new Set(arr);
+    return Array.isArray(map[user.id]) ? map[user.id].filter(isValidDateKey).sort() : [];
   }
 
+  function mergeDatesIntoLocal(userId, incomingDates) {
+    if (!userId || !Array.isArray(incomingDates) || incomingDates.length === 0) return false;
+    const validIncoming = incomingDates.filter(isValidDateKey);
+    const map = loadAllStreaks();
+    const localDates = Array.isArray(map[userId]) ? map[userId].filter(isValidDateKey) : [];
+    const merged = Array.from(new Set([...localDates, ...validIncoming])).sort();
+
+    if (merged.length !== localDates.length || merged.some((d, i) => d !== localDates[i])) {
+      map[userId] = merged;
+      saveAllStreaks(map);
+      return true;
+    }
+    return false;
+  }
+
+  // =========================================================================
+  // TẦNG 2: STREAK CALCULATOR
+  // =========================================================================
   function computeStreakState(user) {
     const isLoggedIn = Boolean(user && user.id);
     if (!isLoggedIn) {
@@ -134,7 +159,7 @@
       };
     }
 
-    const set = getCompletedSetForUser(user);
+    const set = new Set(getLocalDatesForUser(user));
     const now = new Date();
     const todayKey = toDateKey(now);
     const completedToday = set.has(todayKey);
@@ -151,6 +176,7 @@
     }
 
     const isUnlocked = count >= MIN_STREAK_DAYS;
+    // Sau 12h00 đêm (completedToday === false) chuỗi tạm tắt (màu xám) cho đến khi hoàn thành câu đố
     const isLitNow = isUnlocked && completedToday;
 
     return {
@@ -164,6 +190,327 @@
     };
   }
 
+  // =========================================================================
+  // TẦNG 3: CLOUD SYNC ENGINE (DUAL-CHANNEL: FIRESTORE SDK + REST NO-STORE)
+  // =========================================================================
+  let syncStatusState = "idle"; // "idle" | "syncing" | "synced" | "error"
+  let syncStatusDetail = "";
+  let syncInFlight = null;
+  let pollTimerId = null;
+
+  function withTimeout(promise, ms, label) {
+    let timer;
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(label || "Timeout")), ms);
+      })
+    ]).finally(() => clearTimeout(timer));
+  }
+
+  function fetchWithTimeout(url, options = {}, ms = NETWORK_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  }
+
+  function getFirestoreDb() {
+    try {
+      if (typeof window.firebase !== "undefined" && typeof window.firebase.firestore === "function") {
+        return window.firebase.firestore();
+      }
+    } catch {
+      // Ignore
+    }
+    return null;
+  }
+
+  function getCloudTargets(uid, email) {
+    const targets = [
+      { col: "streaks", id: uid },
+      { col: "leaderboard", id: "streak_" + uid }
+    ];
+    const emailKey = sanitizeEmailDocKey(email);
+    if (emailKey) {
+      targets.push({ col: "leaderboard", id: emailKey });
+    }
+    return targets;
+  }
+
+  async function readTargetViaRest(target, idToken) {
+    const url = `${FIRESTORE_REST_BASE}/${target.col}/${encodeURIComponent(target.id)}`;
+    const res = await fetchWithTimeout(url, {
+      method: "GET",
+      cache: "no-store",
+      headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+    });
+
+    if (res.status === 404) {
+      const errBody = await res.json().catch(() => null);
+      const msg = errBody?.error?.message || "";
+      if (/does not exist|datastore\/setup/i.test(msg)) {
+        return { ok: false, exists: false, dates: [], error: "Chưa tạo Firestore Database" };
+      }
+      return { ok: true, exists: false, dates: [] };
+    }
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      return {
+        ok: false,
+        exists: false,
+        dates: [],
+        error: errBody?.error?.message || `HTTP ${res.status}`
+      };
+    }
+
+    const doc = await res.json();
+    const rawValues = doc?.fields?.completedDates?.arrayValue?.values;
+    const dates = Array.isArray(rawValues)
+      ? rawValues.map((v) => v?.stringValue).filter(isValidDateKey)
+      : [];
+    return { ok: true, exists: true, dates };
+  }
+
+  async function readTargetViaSdk(db, target) {
+    if (!db) return { ok: false, exists: false, dates: [], error: "No SDK" };
+    try {
+      const snap = await withTimeout(
+        db.collection(target.col).doc(target.id).get({ source: "server" }),
+        NETWORK_TIMEOUT_MS,
+        "SDK get timeout"
+      );
+      if (!snap.exists) return { ok: true, exists: false, dates: [] };
+      const arr = snap.data()?.completedDates;
+      return {
+        ok: true,
+        exists: true,
+        dates: Array.isArray(arr) ? arr.filter(isValidDateKey) : []
+      };
+    } catch (err) {
+      return { ok: false, exists: false, dates: [], error: err?.message || "SDK read error" };
+    }
+  }
+
+  async function writeTargetViaRest(target, datesArray, uid, email, idToken) {
+    const cleanDates = Array.from(new Set(datesArray.filter(isValidDateKey))).sort();
+    if (cleanDates.length === 0) return { ok: true };
+
+    const maskParams = ["recordType", "playerId", "email", "completedDates", "updatedAt"]
+      .map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`)
+      .join("&");
+    const url = `${FIRESTORE_REST_BASE}/${target.col}/${encodeURIComponent(target.id)}?${maskParams}`;
+
+    const body = {
+      fields: {
+        recordType: { stringValue: "streak_sync" },
+        playerId: { stringValue: String(uid) },
+        email: { stringValue: String(email || "").toLowerCase() },
+        completedDates: {
+          arrayValue: {
+            values: cleanDates.map((d) => ({ stringValue: d }))
+          }
+        },
+        updatedAt: { stringValue: new Date().toISOString() }
+      }
+    };
+
+    const res = await fetchWithTimeout(url, {
+      method: "PATCH",
+      cache: "no-store",
+      headers: {
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      return { ok: false, error: errBody?.error?.message || `HTTP ${res.status}` };
+    }
+    return { ok: true };
+  }
+
+  async function writeTargetViaSdk(db, target, datesArray, uid, email) {
+    if (!db) return { ok: false, error: "No SDK" };
+    const cleanDates = Array.from(new Set(datesArray.filter(isValidDateKey))).sort();
+    if (cleanDates.length === 0) return { ok: true };
+
+    try {
+      const hasUnion =
+        window.firebase?.firestore?.FieldValue &&
+        typeof window.firebase.firestore.FieldValue.arrayUnion === "function";
+
+      await withTimeout(
+        db
+          .collection(target.col)
+          .doc(target.id)
+          .set(
+            {
+              recordType: "streak_sync",
+              playerId: String(uid),
+              email: String(email || "").toLowerCase(),
+              completedDates: hasUnion
+                ? window.firebase.firestore.FieldValue.arrayUnion(...cleanDates)
+                : cleanDates,
+              updatedAt: new Date().toISOString()
+            },
+            { merge: true }
+          ),
+        NETWORK_TIMEOUT_MS,
+        "SDK write timeout"
+      );
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || "SDK write error" };
+    }
+  }
+
+  function formatSyncError(rawErr) {
+    const msg = String(rawErr || "");
+    if (/permission|insufficient|403/i.test(msg)) {
+      return "Chưa mở quyền ghi Firestore Rules";
+    }
+    if (/timeout|aborted/i.test(msg)) {
+      return "Kết nối Cloud bị chậm (Nhấn thử lại)";
+    }
+    if (/does not exist|database/i.test(msg)) {
+      return "Chưa bật Firestore Database";
+    }
+    return msg || "Lỗi đồng bộ Cloud";
+  }
+
+  async function syncCloudNow(extraDates = []) {
+    if (syncInFlight) return syncInFlight;
+
+    syncInFlight = (async () => {
+      try {
+        const user = getActiveUser();
+        if (!user || !user.id) {
+          setSyncBadge("idle");
+          return;
+        }
+
+        const fbUser = getFirebaseAuthUser();
+        if (!fbUser || !fbUser.uid) {
+          if (performance.now() < 4500) {
+            setSyncBadge("syncing", "⏳ Đang xác thực...");
+          } else {
+            setSyncBadge("error", "Cần đăng nhập lại để đồng bộ");
+          }
+          return;
+        }
+
+        const uid = fbUser.uid;
+        const email = (fbUser.email || user.email || "").trim().toLowerCase();
+        migrateLegacyGuestIfAny(uid);
+
+        if (syncStatusState !== "synced") {
+          setSyncBadge("syncing", "☁️ Đang đồng bộ...");
+        }
+
+        let idToken = "";
+        try {
+          idToken = await withTimeout(fbUser.getIdToken(false), NETWORK_TIMEOUT_MS, "Lấy token timeout");
+        } catch {
+          idToken = "";
+        }
+
+        const db = getFirestoreDb();
+        const targets = getCloudTargets(uid, email);
+
+        // Bước 1: Đọc song song (ưu tiên REST no-store, dự phòng bằng Firestore SDK)
+        const readResults = await Promise.all(
+          targets.map(async (target) => {
+            if (idToken) {
+              const restRes = await readTargetViaRest(target, idToken).catch((e) => ({
+                ok: false,
+                exists: false,
+                dates: [],
+                error: e?.message
+              }));
+              if (restRes.ok) return restRes;
+            }
+            return readTargetViaSdk(db, target);
+          })
+        );
+
+        const anyReadOk = readResults.some((r) => r.ok);
+        if (!anyReadOk) {
+          const firstErr = readResults.find((r) => r.error)?.error || "Permission denied";
+          setSyncBadge("error", formatSyncError(firstErr));
+          return;
+        }
+
+        const cloudDatesSet = new Set();
+        readResults.forEach((r) => {
+          if (r.ok && Array.isArray(r.dates)) {
+            r.dates.forEach((d) => cloudDatesSet.add(d));
+          }
+        });
+
+        // Bước 2: Hợp nhất hai chiều (Set-Union) với Local
+        const localDates = getLocalDatesForUser({ id: uid });
+        const mergedDates = Array.from(
+          new Set([
+            ...localDates,
+            ...Array.from(cloudDatesSet),
+            ...(extraDates || []).filter(isValidDateKey)
+          ])
+        ).sort();
+
+        if (mergeDatesIntoLocal(uid, mergedDates)) {
+          renderStreakUI();
+        }
+
+        // Bước 3: Ghi bổ sung lên các target còn thiếu ngày
+        if (mergedDates.length > 0) {
+          const needingTargets = targets.filter((_, idx) => {
+            const r = readResults[idx];
+            if (!r || !r.ok || !r.exists) return true;
+            return mergedDates.some((d) => !r.dates.includes(d));
+          });
+
+          if (needingTargets.length > 0) {
+            const writeResults = await Promise.all(
+              needingTargets.map(async (target) => {
+                if (idToken) {
+                  const restW = await writeTargetViaRest(target, mergedDates, uid, email, idToken).catch((e) => ({
+                    ok: false,
+                    error: e?.message
+                  }));
+                  if (restW.ok) return restW;
+                }
+                return writeTargetViaSdk(db, target, mergedDates, uid, email);
+              })
+            );
+
+            const anyWriteOk = writeResults.some((w) => w.ok);
+            if (!anyWriteOk) {
+              const firstWriteErr = writeResults.find((w) => w.error)?.error || "Permission denied";
+              setSyncBadge("error", formatSyncError(firstWriteErr));
+              return;
+            }
+          }
+        }
+
+        const nowTime = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+        setSyncBadge("synced", `☁️ Đã đồng bộ (${nowTime})`);
+        renderStreakUI();
+      } catch (err) {
+        setSyncBadge("error", formatSyncError(err?.message));
+      } finally {
+        syncInFlight = null;
+      }
+    })();
+
+    return syncInFlight;
+  }
+
+  // =========================================================================
+  // TẦNG 4: UI RENDERER & EVENTS
+  // =========================================================================
   function setSyncBadge(state, detail = "") {
     syncStatusState = state;
     syncStatusDetail = detail;
@@ -179,14 +526,15 @@
     badge.hidden = false;
     badge.className = `streak-sync-badge ${state}`;
     if (state === "synced") {
-      badge.textContent = "☁️ Đã đồng bộ";
-      badge.title = "Chuỗi học tập đã đồng bộ tức thì với máy chủ. Nhấn để đồng bộ lại.";
+      badge.textContent = detail || "☁️ Đã đồng bộ đa thiết bị";
+      badge.title = "Chuỗi đã đồng bộ trên đám mây. Nhấn để đồng bộ tức thì.";
     } else if (state === "syncing") {
       badge.textContent = detail || "☁️ Đang đồng bộ...";
       badge.title = "Đang đồng bộ chuỗi học tập với máy chủ...";
     } else if (state === "error") {
       badge.textContent = detail ? `⚠️ ${detail}` : "⚠️ Lỗi đồng bộ (Nhấn thử lại)";
-      badge.title = detail || "Nhấn để thử đồng bộ lại.";
+      badge.title =
+        "Nếu báo Chưa mở quyền ghi Firestore Rules: vào Firebase Console -> Firestore Database -> tab Rules -> bật quyền ghi cho request.auth != null.";
     } else {
       badge.hidden = true;
     }
@@ -205,7 +553,7 @@
     const user = getActiveUser();
     const st = computeStreakState(user);
 
-    // 0. Compact Header Streak Pill (Desktop & Mobile)
+    // 0. Header Streak Pill
     const hPill = document.getElementById("headerStreakPill");
     const hFlame = document.getElementById("headerStreakFlame");
     const hNum = document.getElementById("headerStreakNum");
@@ -224,7 +572,7 @@
       hNum.textContent = st.isLoggedIn ? String(st.count) : "🔒";
     }
 
-    // 1. Trigger pill & Corner badge trong tab Trò Chơi
+    // 1. Trigger pill & Corner badge
     const trigFlame = document.getElementById("streakTriggerFlame");
     const trigText = document.getElementById("streakTriggerText");
     const cornerFlame = document.getElementById("streakCornerFlame");
@@ -251,7 +599,7 @@
 
     setSyncBadge(syncStatusState, syncStatusDetail);
 
-    // 2. Mini Pop-up content
+    // 2. Mini Pop-up
     const popFlame = document.getElementById("streakPopupFlame");
     const popDaysWrap = document.getElementById("streakPopupDaysWrap");
     const popDays = document.getElementById("streakPopupDays");
@@ -264,15 +612,9 @@
       popFlame.classList.toggle("gray", !st.isLitNow);
       popFlame.textContent = st.isLoggedIn ? "🔥" : "🔒";
     }
-    if (popDays) {
-      popDays.textContent = String(st.count);
-    }
-    if (popDaysWrap) {
-      popDaysWrap.hidden = !st.isLoggedIn;
-    }
-    if (popLoginBtn) {
-      popLoginBtn.hidden = st.isLoggedIn;
-    }
+    if (popDays) popDays.textContent = String(st.count);
+    if (popDaysWrap) popDaysWrap.hidden = !st.isLoggedIn;
+    if (popLoginBtn) popLoginBtn.hidden = st.isLoggedIn;
 
     if (popStatus) {
       if (!st.isLoggedIn) {
@@ -301,7 +643,7 @@
       }
     }
 
-    // 3. Calendar grid (theo viewYear, viewMonth)
+    // 3. Square Calendar Grid
     const monthLabel = document.getElementById("streakMonthLabel");
     if (monthLabel) {
       monthLabel.textContent = `THÁNG ${viewMonth + 1} - ${viewYear}`;
@@ -373,239 +715,6 @@
     if (popup) popup.hidden = true;
   }
 
-  // =========================================================================
-  // ĐỒNG BỘ SIÊU TỐC QUA HTTPS REST (1-2 REQUEST, TIMEOUT 6S CHỐNG TREO)
-  // =========================================================================
-  function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
-  }
-
-  function buildCloudDocPaths(uid, email) {
-    // Ưu tiên kênh `leaderboard/streak_{uid}` (đã mở quyền sẵn cho cả đọc & ghi)
-    const paths = [`leaderboard/${encodeURIComponent("streak_" + uid)}`];
-    const emailKey = sanitizeEmailDocKey(email);
-    if (emailKey) {
-      paths.push(`leaderboard/${encodeURIComponent(emailKey)}`);
-    }
-    return paths;
-  }
-
-  async function restFetchDatesFromPath(relPath, idToken) {
-    const url = `${FIRESTORE_REST_BASE}/${relPath}`;
-    const res = await fetchWithTimeout(url, {
-      method: "GET",
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${idToken}`
-      }
-    }, 6000);
-
-    if (res.status === 404) {
-      const errBody = await res.json().catch(() => null);
-      const errMsg = errBody?.error?.message || "";
-      if (/does not exist|datastore\/setup/i.test(errMsg)) {
-        return { ok: false, exists: false, dates: [], error: "Chưa tạo Firestore Database" };
-      }
-      return { ok: true, exists: false, dates: [] };
-    }
-
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => null);
-      return {
-        ok: false,
-        exists: false,
-        dates: [],
-        error: errBody?.error?.message || `HTTP ${res.status}`
-      };
-    }
-
-    const doc = await res.json();
-    const rawValues = doc?.fields?.completedDates?.arrayValue?.values;
-    const dates = Array.isArray(rawValues)
-      ? rawValues.map((v) => v?.stringValue).filter(isValidDateKey)
-      : [];
-
-    return { ok: true, exists: true, dates };
-  }
-
-  async function restPatchDatesToPath(relPath, datesArray, uid, email, idToken) {
-    const cleanDates = Array.from(new Set((datesArray || []).filter(isValidDateKey))).sort();
-    if (cleanDates.length === 0) return { ok: true };
-
-    const maskParams = [
-      "recordType",
-      "playerId",
-      "email",
-      "completedDates",
-      "updatedAt"
-    ]
-      .map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`)
-      .join("&");
-
-    const url = `${FIRESTORE_REST_BASE}/${relPath}?${maskParams}`;
-    const body = {
-      fields: {
-        recordType: { stringValue: "streak_sync" },
-        playerId: { stringValue: String(uid) },
-        email: { stringValue: String(email || "").toLowerCase() },
-        completedDates: {
-          arrayValue: {
-            values: cleanDates.map((d) => ({ stringValue: d }))
-          }
-        },
-        updatedAt: { stringValue: new Date().toISOString() }
-      }
-    };
-
-    const res = await fetchWithTimeout(url, {
-      method: "PATCH",
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(body)
-    }, 6000);
-
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => null);
-      return {
-        ok: false,
-        error: errBody?.error?.message || `HTTP ${res.status}`
-      };
-    }
-    return { ok: true };
-  }
-
-  async function syncCloudNow(extraDatesToInclude = []) {
-    if (syncInFlightPromise) {
-      return syncInFlightPromise;
-    }
-
-    syncInFlightPromise = (async () => {
-      try {
-        const user = getActiveUser();
-        if (!user || !user.id) {
-          setSyncBadge("idle");
-          return;
-        }
-
-        const fbUser = getFirebaseAuthUser();
-        if (!fbUser || !fbUser.uid) {
-          if (performance.now() < 4500) {
-            setSyncBadge("syncing", "⏳ Đang xác thực tài khoản...");
-          } else {
-            setSyncBadge("error", "Cần đăng nhập lại để đồng bộ");
-          }
-          return;
-        }
-
-        const canonicalUid = fbUser.uid;
-        const canonicalEmail = (fbUser.email || user.email || "").trim().toLowerCase();
-
-        migrateLegacyGuestIfAny(canonicalUid);
-
-        const mapBefore = loadAllStreaks();
-        if (user.id !== canonicalUid && Array.isArray(mapBefore[user.id])) {
-          const prevArr = mapBefore[user.id].filter(isValidDateKey);
-          const curArr = Array.isArray(mapBefore[canonicalUid]) ? mapBefore[canonicalUid].filter(isValidDateKey) : [];
-          mapBefore[canonicalUid] = Array.from(new Set([...curArr, ...prevArr])).sort();
-          saveAllStreaks(mapBefore);
-        }
-
-        if (syncStatusState !== "synced" && syncStatusState !== "error") {
-          setSyncBadge("syncing");
-        }
-
-        // Timeout 5s cho getIdToken phòng trường hợp trình duyệt treo khi lấy token
-        const idToken = await Promise.race([
-          fbUser.getIdToken(false),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Quá thời gian lấy token")), 5000))
-        ]);
-
-        const paths = buildCloudDocPaths(canonicalUid, canonicalEmail);
-
-        // Bước 1: Đọc song song nhanh từ các đường dẫn
-        const readResults = await Promise.all(
-          paths.map((p) =>
-            restFetchDatesFromPath(p, idToken).catch((e) => ({
-              ok: false,
-              dates: [],
-              error: e?.name === "AbortError" ? "Mạng chậm (Timeout)" : (e?.message || "Lỗi mạng")
-            }))
-          )
-        );
-
-        const anyReadOk = readResults.some((r) => r.ok);
-        if (!anyReadOk) {
-          const firstErr = readResults.find((r) => r.error)?.error || "Không đọc được Cloud";
-          setSyncBadge("error", firstErr);
-          return;
-        }
-
-        const cloudUnionSet = new Set();
-        readResults.forEach((r) => {
-          if (r.ok && Array.isArray(r.dates)) {
-            r.dates.forEach((d) => cloudUnionSet.add(d));
-          }
-        });
-
-        // Bước 2: Gộp với dữ liệu trên máy + ngày vừa hoàn thành
-        const map = loadAllStreaks();
-        const localDates = Array.isArray(map[canonicalUid]) ? map[canonicalUid].filter(isValidDateKey) : [];
-        const mergedArr = Array.from(
-          new Set([...localDates, ...Array.from(cloudUnionSet), ...(extraDatesToInclude || []).filter(isValidDateKey)])
-        ).sort();
-
-        const localChanged =
-          mergedArr.length !== localDates.length || mergedArr.some((d, idx) => d !== localDates[idx]);
-        if (localChanged || user.id !== canonicalUid) {
-          map[canonicalUid] = mergedArr;
-          if (user.id) map[user.id] = mergedArr;
-          saveAllStreaks(map);
-          renderStreakUI();
-        }
-
-        // Bước 3: Chỉ ghi PATCH lên đường dẫn nào chưa có đủ ngày
-        if (mergedArr.length > 0) {
-          const pathsNeedingUpdate = paths.filter((_, idx) => {
-            const r = readResults[idx];
-            if (!r || !r.ok || !r.exists) return true;
-            return mergedArr.some((d) => !r.dates.includes(d));
-          });
-
-          if (pathsNeedingUpdate.length > 0) {
-            const writeResults = await Promise.all(
-              pathsNeedingUpdate.map((p) =>
-                restPatchDatesToPath(p, mergedArr, canonicalUid, canonicalEmail, idToken).catch((e) => ({
-                  ok: false,
-                  error: e?.name === "AbortError" ? "Ghi Timeout" : (e?.message || "Lỗi ghi")
-                }))
-              )
-            );
-            const anyWriteOk = writeResults.some((w) => w.ok);
-            if (!anyWriteOk) {
-              const firstWriteErr = writeResults.find((w) => w.error)?.error || "Lỗi ghi Cloud";
-              setSyncBadge("error", firstWriteErr);
-              return;
-            }
-          }
-        }
-
-        setSyncBadge("synced");
-        renderStreakUI();
-      } catch (err) {
-        setSyncBadge("error", err?.message || "Lỗi đồng bộ");
-      } finally {
-        syncInFlightPromise = null;
-      }
-    })();
-
-    return syncInFlightPromise;
-  }
-
   function recordTodayCompletion() {
     const user = getActiveUser();
     const fbUser = getFirebaseAuthUser();
@@ -618,18 +727,7 @@
     }
 
     const todayKey = toDateKey(new Date());
-    const map = loadAllStreaks();
-    const arr = Array.isArray(map[uid]) ? map[uid].filter(isValidDateKey) : [];
-    if (!arr.includes(todayKey)) {
-      arr.push(todayKey);
-      arr.sort();
-      map[uid] = arr;
-      if (user?.id && user.id !== uid) {
-        map[user.id] = arr;
-      }
-      saveAllStreaks(map);
-    }
-
+    mergeDatesIntoLocal(uid, [todayKey]);
     renderStreakUI();
     showMiniPopup();
     syncCloudNow([todayKey]);
@@ -663,7 +761,7 @@
 
     document.getElementById("streakSyncBadge")?.addEventListener("click", () => {
       syncStatusState = "syncing";
-      setSyncBadge("syncing");
+      setSyncBadge("syncing", "☁️ Đang đồng bộ...");
       syncCloudNow();
     });
 
@@ -714,15 +812,13 @@
       }
     }
 
-    // Tự động đồng bộ nhẹ mỗi 12 giây khi trang đang hiển thị (giúp iOS WebView tự cập nhật mà không cần tải lại trang)
-    if (pollIntervalId) clearInterval(pollIntervalId);
-    pollIntervalId = setInterval(() => {
+    if (pollTimerId) clearInterval(pollTimerId);
+    pollTimerId = setInterval(() => {
       if (document.visibilityState === "visible" && getFirebaseAuthUser()) {
         syncCloudNow();
       }
-    }, 12000);
+    }, 15000);
 
-    // Kiểm tra qua 12h00 đêm
     let lastDayKey = toDateKey(new Date());
     setInterval(() => {
       const currentKey = toDateKey(new Date());
