@@ -179,16 +179,14 @@
     badge.hidden = false;
     badge.className = `streak-sync-badge ${state}`;
     if (state === "synced") {
-      badge.textContent = "☁️ Đã đồng bộ đa thiết bị (Nhấn để làm mới)";
-      badge.title = "Chuỗi học tập đang khớp trực tiếp với máy chủ đám mây. Nhấn để đồng bộ tức thì.";
+      badge.textContent = "☁️ Đã đồng bộ";
+      badge.title = "Chuỗi học tập đã đồng bộ tức thì với máy chủ. Nhấn để đồng bộ lại.";
     } else if (state === "syncing") {
-      badge.textContent = "☁️ Đang đồng bộ máy chủ...";
-      badge.title = "Đang tải và hợp nhất chuỗi từ máy chủ đám mây...";
+      badge.textContent = detail || "☁️ Đang đồng bộ...";
+      badge.title = "Đang đồng bộ chuỗi học tập với máy chủ...";
     } else if (state === "error") {
-      badge.textContent = "⚠️ Lỗi quyền đồng bộ (Nhấn thử lại)";
-      badge.title =
-        detail ||
-        "Không thể đọc/ghi dữ liệu chuỗi trên Firestore. Hãy kiểm tra tab Rules trong Firebase Console.";
+      badge.textContent = detail ? `⚠️ ${detail}` : "⚠️ Lỗi đồng bộ (Nhấn thử lại)";
+      badge.title = detail || "Nhấn để thử đồng bộ lại.";
     } else {
       badge.hidden = true;
     }
@@ -376,13 +374,17 @@
   }
 
   // =========================================================================
-  // TRỰC TIẾP HTTPS REST NO-CACHE TỚI CLOUD FIRESTORE (CHỐNG KẸT CACHE iOS)
+  // ĐỒNG BỘ SIÊU TỐC QUA HTTPS REST (1-2 REQUEST, TIMEOUT 6S CHỐNG TREO)
   // =========================================================================
+  function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  }
+
   function buildCloudDocPaths(uid, email) {
-    const paths = [
-      `streaks/${encodeURIComponent(uid)}`,
-      `leaderboard/${encodeURIComponent("streak_" + uid)}`
-    ];
+    // Ưu tiên kênh `leaderboard/streak_{uid}` (đã mở quyền sẵn cho cả đọc & ghi)
+    const paths = [`leaderboard/${encodeURIComponent("streak_" + uid)}`];
     const emailKey = sanitizeEmailDocKey(email);
     if (emailKey) {
       paths.push(`leaderboard/${encodeURIComponent(emailKey)}`);
@@ -392,24 +394,19 @@
 
   async function restFetchDatesFromPath(relPath, idToken) {
     const url = `${FIRESTORE_REST_BASE}/${relPath}`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       method: "GET",
       cache: "no-store",
       headers: {
         Authorization: `Bearer ${idToken}`
       }
-    });
+    }, 6000);
 
     if (res.status === 404) {
       const errBody = await res.json().catch(() => null);
       const errMsg = errBody?.error?.message || "";
       if (/does not exist|datastore\/setup/i.test(errMsg)) {
-        return {
-          ok: false,
-          exists: false,
-          dates: [],
-          error: "Chưa tạo Firestore Database trên Firebase Console."
-        };
+        return { ok: false, exists: false, dates: [], error: "Chưa tạo Firestore Database" };
       }
       return { ok: true, exists: false, dates: [] };
     }
@@ -433,57 +430,44 @@
     return { ok: true, exists: true, dates };
   }
 
-  async function restAppendDatesToPath(relPath, datesArray, uid, email, idToken) {
+  async function restPatchDatesToPath(relPath, datesArray, uid, email, idToken) {
     const cleanDates = Array.from(new Set((datesArray || []).filter(isValidDateKey))).sort();
     if (cleanDates.length === 0) return { ok: true };
 
-    const decodedRelPath = relPath
-      .split("/")
-      .map((seg) => decodeURIComponent(seg))
-      .join("/");
+    const maskParams = [
+      "recordType",
+      "playerId",
+      "email",
+      "completedDates",
+      "updatedAt"
+    ]
+      .map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`)
+      .join("&");
 
-    const docFullName = `projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/${decodedRelPath}`;
-    const commitUrl = `${FIRESTORE_REST_BASE}:commit`;
-
+    const url = `${FIRESTORE_REST_BASE}/${relPath}?${maskParams}`;
     const body = {
-      writes: [
-        {
-          update: {
-            name: docFullName,
-            fields: {
-              recordType: { stringValue: "streak_sync" },
-              playerId: { stringValue: String(uid) },
-              email: { stringValue: String(email || "").toLowerCase() }
-            }
-          },
-          updateMask: {
-            fieldPaths: ["recordType", "playerId", "email"]
-          },
-          updateTransforms: [
-            {
-              fieldPath: "completedDates",
-              appendMissingElements: {
-                values: cleanDates.map((d) => ({ stringValue: d }))
-              }
-            },
-            {
-              fieldPath: "updatedAt",
-              setToServerValue: "REQUEST_TIME"
-            }
-          ]
-        }
-      ]
+      fields: {
+        recordType: { stringValue: "streak_sync" },
+        playerId: { stringValue: String(uid) },
+        email: { stringValue: String(email || "").toLowerCase() },
+        completedDates: {
+          arrayValue: {
+            values: cleanDates.map((d) => ({ stringValue: d }))
+          }
+        },
+        updatedAt: { stringValue: new Date().toISOString() }
+      }
     };
 
-    const res = await fetch(commitUrl, {
-      method: "POST",
+    const res = await fetchWithTimeout(url, {
+      method: "PATCH",
       cache: "no-store",
       headers: {
         Authorization: `Bearer ${idToken}`,
         "Content-Type": "application/json"
       },
       body: JSON.stringify(body)
-    });
+    }, 6000);
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => null);
@@ -495,14 +479,6 @@
     return { ok: true };
   }
 
-  /**
-   * Chu trình đồng bộ hoàn chỉnh 2 chiều qua HTTPS REST (không bao giờ dùng cache cũ):
-   * 1. Lấy JWT token tươi từ `firebase.auth().currentUser.getIdToken()`.
-   * 2. Đọc trực tiếp từ cả 3 đường dẫn (`streaks/{uid}`, `leaderboard/streak_{uid}`, `leaderboard/streak_email_{email}`).
-   * 3. Hợp nhất (Set-Union) tất cả các ngày từ máy chủ và từ `localStorage` của máy hiện tại.
-   * 4. Nếu bất kỳ tài liệu nào trên máy chủ còn thiếu ngày sau khi hợp nhất -> ghi nguyên tử `appendMissingElements` lên tất cả tài liệu!
-   * 5. Chỉ bật huy hiệu xanh `☁️ Đã đồng bộ` khi đọc VÀ ghi đều thành công thật sự trên máy chủ.
-   */
   async function syncCloudNow(extraDatesToInclude = []) {
     if (syncInFlightPromise) {
       return syncInFlightPromise;
@@ -518,17 +494,19 @@
 
         const fbUser = getFirebaseAuthUser();
         if (!fbUser || !fbUser.uid) {
-          setSyncBadge("syncing");
+          if (performance.now() < 4500) {
+            setSyncBadge("syncing", "⏳ Đang xác thực tài khoản...");
+          } else {
+            setSyncBadge("error", "Cần đăng nhập lại để đồng bộ");
+          }
           return;
         }
 
-        // Luôn ưu tiên UID thật từ Firebase Auth để đồng nhất 100% giữa Desktop & Mobile
         const canonicalUid = fbUser.uid;
         const canonicalEmail = (fbUser.email || user.email || "").trim().toLowerCase();
 
         migrateLegacyGuestIfAny(canonicalUid);
 
-        // Nếu trong localStorage trước đó từng lưu dưới user.id khác với fbUser.uid, gộp luôn sang canonicalUid
         const mapBefore = loadAllStreaks();
         if (user.id !== canonicalUid && Array.isArray(mapBefore[user.id])) {
           const prevArr = mapBefore[user.id].filter(isValidDateKey);
@@ -541,17 +519,28 @@
           setSyncBadge("syncing");
         }
 
-        const idToken = await fbUser.getIdToken(false);
+        // Timeout 5s cho getIdToken phòng trường hợp trình duyệt treo khi lấy token
+        const idToken = await Promise.race([
+          fbUser.getIdToken(false),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Quá thời gian lấy token")), 5000))
+        ]);
+
         const paths = buildCloudDocPaths(canonicalUid, canonicalEmail);
 
-        // Bước 1: Đọc tươi từ máy chủ (cache: "no-store")
+        // Bước 1: Đọc song song nhanh từ các đường dẫn
         const readResults = await Promise.all(
-          paths.map((p) => restFetchDatesFromPath(p, idToken).catch((e) => ({ ok: false, dates: [], error: e?.message })))
+          paths.map((p) =>
+            restFetchDatesFromPath(p, idToken).catch((e) => ({
+              ok: false,
+              dates: [],
+              error: e?.name === "AbortError" ? "Mạng chậm (Timeout)" : (e?.message || "Lỗi mạng")
+            }))
+          )
         );
 
         const anyReadOk = readResults.some((r) => r.ok);
         if (!anyReadOk) {
-          const firstErr = readResults.find((r) => r.error)?.error || "";
+          const firstErr = readResults.find((r) => r.error)?.error || "Không đọc được Cloud";
           setSyncBadge("error", firstErr);
           return;
         }
@@ -563,14 +552,13 @@
           }
         });
 
-        // Bước 2: Gộp với dữ liệu trên máy hiện tại + ngày vừa hoàn thành (nếu có)
+        // Bước 2: Gộp với dữ liệu trên máy + ngày vừa hoàn thành
         const map = loadAllStreaks();
         const localDates = Array.isArray(map[canonicalUid]) ? map[canonicalUid].filter(isValidDateKey) : [];
         const mergedArr = Array.from(
           new Set([...localDates, ...Array.from(cloudUnionSet), ...(extraDatesToInclude || []).filter(isValidDateKey)])
         ).sort();
 
-        // Lưu kết quả đã hợp nhất vào cả `canonicalUid` và `user.id` trong localStorage
         const localChanged =
           mergedArr.length !== localDates.length || mergedArr.some((d, idx) => d !== localDates[idx]);
         if (localChanged || user.id !== canonicalUid) {
@@ -580,28 +568,27 @@
           renderStreakUI();
         }
 
-        // Bước 3: Kiểm tra xem có đường dẫn nào trên máy chủ chưa chứa đủ tất cả các ngày trong `mergedArr` không
+        // Bước 3: Chỉ ghi PATCH lên đường dẫn nào chưa có đủ ngày
         if (mergedArr.length > 0) {
           const pathsNeedingUpdate = paths.filter((_, idx) => {
             const r = readResults[idx];
-            if (!r || !r.ok) return true; // Thử ghi lên cả các đường dẫn có quyền ghi
-            if (!r.exists) return true;
+            if (!r || !r.ok || !r.exists) return true;
             return mergedArr.some((d) => !r.dates.includes(d));
           });
 
           if (pathsNeedingUpdate.length > 0) {
             const writeResults = await Promise.all(
               pathsNeedingUpdate.map((p) =>
-                restAppendDatesToPath(p, mergedArr, canonicalUid, canonicalEmail, idToken).catch((e) => ({
+                restPatchDatesToPath(p, mergedArr, canonicalUid, canonicalEmail, idToken).catch((e) => ({
                   ok: false,
-                  error: e?.message
+                  error: e?.name === "AbortError" ? "Ghi Timeout" : (e?.message || "Lỗi ghi")
                 }))
               )
             );
             const anyWriteOk = writeResults.some((w) => w.ok);
             if (!anyWriteOk) {
-              const firstWriteErr = writeResults.find((w) => w.error)?.error || "";
-              setSyncBadge("error", `Chưa ghi được lên Cloud: ${firstWriteErr}`);
+              const firstWriteErr = writeResults.find((w) => w.error)?.error || "Lỗi ghi Cloud";
+              setSyncBadge("error", firstWriteErr);
               return;
             }
           }
@@ -610,7 +597,7 @@
         setSyncBadge("synced");
         renderStreakUI();
       } catch (err) {
-        setSyncBadge("error", err?.message || "");
+        setSyncBadge("error", err?.message || "Lỗi đồng bộ");
       } finally {
         syncInFlightPromise = null;
       }
