@@ -767,6 +767,14 @@
     }
   }
 
+  window.NtvtAuth = {
+    getCurrentUser,
+    isLoggedIn: function () {
+      return Boolean(getCurrentUser());
+    },
+    openAuthModal
+  };
+
   document.addEventListener("DOMContentLoaded", () => {
     initAuthEvents();
     updateHeaderUI();

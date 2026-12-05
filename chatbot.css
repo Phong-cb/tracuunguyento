@@ -5,8 +5,101 @@
 
 .chem-chat-fab[hidden],
 .chem-chat-panel[hidden],
-.chem-chat-error[hidden] {
+.chem-chat-error[hidden],
+.chem-chat-auth-gate[hidden],
+.chem-chat-messages[hidden],
+.chem-quick-prompts[hidden],
+.chem-chat-composer[hidden],
+.chem-icon-btn[hidden] {
   display: none !important;
+}
+
+/* Màn hình khóa yêu cầu Đăng nhập / Tạo tài khoản cho Chatbot AI */
+.chem-chat-auth-gate {
+  flex: 1;
+  padding: 28px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.chem-auth-gate-icon {
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(99, 102, 241, 0.24));
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.75rem;
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.55);
+}
+
+.chem-chat-auth-gate h4 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.chem-chat-auth-gate p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: #94a3b8;
+  max-width: 340px;
+}
+
+.chem-auth-gate-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  max-width: 280px;
+  margin-top: 6px;
+}
+
+.chem-auth-primary-btn {
+  appearance: none;
+  border: none;
+  border-radius: 11px;
+  padding: 11px 16px;
+  background: linear-gradient(135deg, #0284c7, #4f46e5);
+  color: #ffffff;
+  font-family: var(--font-sans, "Be Vietnam Pro", system-ui, sans-serif);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(2, 132, 199, 0.35);
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+
+.chem-auth-primary-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.chem-auth-secondary-btn {
+  appearance: none;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  border-radius: 11px;
+  padding: 10px 16px;
+  background: rgba(15, 23, 42, 0.8);
+  color: #7dd3fc;
+  font-family: var(--font-sans, "Be Vietnam Pro", system-ui, sans-serif);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.chem-auth-secondary-btn:hover {
+  background: rgba(56, 189, 248, 0.16);
+  color: #ffffff;
 }
 
 /* Nút nổi mở Chatbot góc dưới bên phải */
@@ -14,7 +107,7 @@
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 160;
+  z-index: 80;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -82,7 +175,7 @@
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 175;
+  z-index: 85;
   width: min(440px, calc(100vw - 28px));
   height: min(670px, calc(100dvh - 40px));
   display: flex;

@@ -109,9 +109,28 @@
     return { valid: true, url: parsed.toString() };
   }
 
-  function loadSessionHistory() {
+  function getLoggedInUser() {
+    if (window.NtvtAuth && typeof window.NtvtAuth.getCurrentUser === "function") {
+      return window.NtvtAuth.getCurrentUser();
+    }
     try {
-      const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+      const sRaw = localStorage.getItem("tracuunguyento_session_v1");
+      const uRaw = localStorage.getItem("tracuunguyento_users_v1");
+      const session = sRaw ? JSON.parse(sRaw) : null;
+      const users = uRaw ? JSON.parse(uRaw) : [];
+      if (session && session.userId && Array.isArray(users)) {
+        return users.find((u) => u.id === session.userId) || null;
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return null;
+  }
+
+  function loadSessionHistory(userId) {
+    if (!userId) return [];
+    try {
+      const raw = sessionStorage.getItem(`${SESSION_STORAGE_KEY}_${userId}`);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
@@ -129,10 +148,11 @@
     }
   }
 
-  function saveSessionHistory(messages) {
+  function saveSessionHistory(userId, messages) {
+    if (!userId) return;
     try {
       const trimmed = messages.slice(-MAX_SESSION_MESSAGES);
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(trimmed));
+      sessionStorage.setItem(`${SESSION_STORAGE_KEY}_${userId}`, JSON.stringify(trimmed));
     } catch {
       // Bỏ qua nếu trình duyệt chặn sessionStorage ở chế độ riêng tư nghiêm ngặt
     }
@@ -372,6 +392,9 @@
     const closeBtn = document.getElementById("chemChatCloseBtn");
     const expandBtn = document.getElementById("chemChatExpandBtn");
     const clearBtn = document.getElementById("chemChatClearBtn");
+    const authGateBox = document.getElementById("chemChatAuthGate");
+    const loginGateBtn = document.getElementById("chemChatLoginBtn");
+    const registerGateBtn = document.getElementById("chemChatRegisterBtn");
     const messagesBox = document.getElementById("chemChatMessages");
     const quickPromptsBox = document.getElementById("chemQuickPrompts");
     const errorBanner = document.getElementById("chemChatError");
@@ -383,9 +406,67 @@
     const charCounter = document.getElementById("chemChatCharCount");
     const drawerOpenBtn = document.getElementById("drawerOpenChemChatBtn");
 
-    let history = loadSessionHistory();
+    let activeUserId = getLoggedInUser()?.id || null;
+    let history = loadSessionHistory(activeUserId);
     let activeAbortController = null;
     let thinkingRowEl = null;
+    let reopenAfterAuth = false;
+
+    function triggerOpenAuthModal(tab) {
+      reopenAfterAuth = true;
+      closeChatPanel();
+      if (window.NtvtAuth && typeof window.NtvtAuth.openAuthModal === "function") {
+        window.NtvtAuth.openAuthModal(tab);
+      } else {
+        document.getElementById("authOpenBtn")?.click();
+      }
+    }
+
+    function syncChatbotAuthState() {
+      const user = getLoggedInUser();
+      const loggedIn = Boolean(user && user.id);
+
+      if (!loggedIn) {
+        if (activeAbortController) {
+          activeAbortController.abort("LOGOUT");
+          activeAbortController = null;
+          setLoadingState(false);
+        }
+        activeUserId = null;
+        history = [];
+        hideError();
+        if (authGateBox) authGateBox.hidden = false;
+        if (messagesBox) messagesBox.hidden = true;
+        if (quickPromptsBox) quickPromptsBox.hidden = true;
+        if (form) form.hidden = true;
+        if (clearBtn) clearBtn.hidden = true;
+        if (textarea) textarea.disabled = true;
+        if (sendBtn) sendBtn.disabled = true;
+        return;
+      }
+
+      if (authGateBox) authGateBox.hidden = true;
+      if (messagesBox) messagesBox.hidden = false;
+      if (quickPromptsBox) quickPromptsBox.hidden = false;
+      if (form) form.hidden = false;
+      if (clearBtn) clearBtn.hidden = false;
+      if (textarea) textarea.disabled = false;
+      if (sendBtn) sendBtn.disabled = false;
+
+      if (activeUserId !== user.id) {
+        activeUserId = user.id;
+        history = loadSessionHistory(activeUserId);
+        renderAllMessages();
+      }
+
+      if (reopenAfterAuth) {
+        reopenAfterAuth = false;
+        panel.hidden = false;
+        fabBtn.hidden = true;
+        typesetMathInBubble(messagesBox);
+        scrollToBottom();
+      }
+    }
 
     function showError(msg) {
       if (!errorBanner || !errorText) return;
@@ -505,6 +586,7 @@
     }
 
     function openChatPanel() {
+      syncChatbotAuthState();
       panel.hidden = false;
       fabBtn.hidden = true;
       // Đóng menu ngăn kéo trái nếu đang mở
@@ -514,9 +596,11 @@
         navDrawer.hidden = true;
         if (navBackdrop) navBackdrop.hidden = true;
       }
-      typesetMathInBubble(messagesBox);
-      scrollToBottom();
-      setTimeout(() => textarea.focus(), 80);
+      if (getLoggedInUser()) {
+        typesetMathInBubble(messagesBox);
+        scrollToBottom();
+        setTimeout(() => textarea.focus(), 80);
+      }
     }
 
     function closeChatPanel() {
@@ -525,6 +609,12 @@
     }
 
     async function submitQuestion(rawQuestion) {
+      const currentUser = getLoggedInUser();
+      if (!currentUser || !currentUser.id) {
+        syncChatbotAuthState();
+        return;
+      }
+
       const question = String(rawQuestion ?? textarea.value).trim();
       hideError();
 
@@ -603,11 +693,11 @@
 
         appendMessageToDOM("model", reply);
 
-        // Lưu cặp hỏi - đáp vào sessionStorage
+        // Lưu cặp hỏi - đáp vào sessionStorage của riêng tài khoản đang đăng nhập
         history.push({ role: "user", content: question });
         history.push({ role: "model", content: reply });
         history = history.slice(-MAX_SESSION_MESSAGES);
-        saveSessionHistory(history);
+        saveSessionHistory(currentUser.id, history);
       } catch (err) {
         clearTimeout(timeoutId);
         removeThinkingIndicator();
@@ -655,11 +745,21 @@
         setLoadingState(false);
       }
       history = [];
-      saveSessionHistory([]);
+      if (activeUserId) saveSessionHistory(activeUserId, []);
       hideError();
       renderAllMessages();
       textarea.focus();
     });
+
+    if (loginGateBtn) {
+      loginGateBtn.addEventListener("click", () => triggerOpenAuthModal("login"));
+    }
+    if (registerGateBtn) {
+      registerGateBtn.addEventListener("click", () => triggerOpenAuthModal("register"));
+    }
+
+    window.addEventListener("ntvt-auth-changed", syncChatbotAuthState);
+    window.addEventListener("storage", syncChatbotAuthState);
 
     if (errorCloseBtn) {
       errorCloseBtn.addEventListener("click", hideError);
@@ -686,10 +786,11 @@
       submitQuestion();
     });
 
-    // Render lần đầu & tự động render lại KaTeX khi thư viện CDN tải xong
+    // Render lần đầu & kiểm tra trạng thái đăng nhập
     renderQuickPrompts();
     renderAllMessages();
     autoResizeInput();
+    syncChatbotAuthState();
 
     window.addEventListener("load", () => {
       typesetMathInBubble(messagesBox);
