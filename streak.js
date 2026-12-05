@@ -41,6 +41,7 @@
   }
 
   function getFirebaseAuthUser() {
+    if (latestFbUser && latestFbUser.uid) return latestFbUser;
     try {
       if (typeof window.firebase !== "undefined" && typeof window.firebase.auth === "function") {
         return window.firebase.auth().currentUser || null;
@@ -197,6 +198,8 @@
   let syncStatusDetail = "";
   let syncInFlight = null;
   let pollTimerId = null;
+  let authVerifyTimerId = null;
+  let latestFbUser = null;
 
   function withTimeout(promise, ms, label) {
     let timer;
@@ -394,12 +397,22 @@
 
         const fbUser = getFirebaseAuthUser();
         if (!fbUser || !fbUser.uid) {
-          if (performance.now() < 4500) {
+          if (performance.now() < 4000) {
             setSyncBadge("syncing", "⏳ Đang xác thực...");
+            if (!authVerifyTimerId) {
+              authVerifyTimerId = setTimeout(() => {
+                authVerifyTimerId = null;
+                syncCloudNow();
+              }, 4200);
+            }
           } else {
-            setSyncBadge("error", "Cần đăng nhập lại để đồng bộ");
+            setSyncBadge("error", "Nhấn để đăng nhập lại đồng bộ");
           }
           return;
+        }
+        if (authVerifyTimerId) {
+          clearTimeout(authVerifyTimerId);
+          authVerifyTimerId = null;
         }
 
         const uid = fbUser.uid;
@@ -760,6 +773,10 @@
     document.getElementById("streakCalLoginBtn")?.addEventListener("click", promptLoginForStreak);
 
     document.getElementById("streakSyncBadge")?.addEventListener("click", () => {
+      if (!getFirebaseAuthUser()) {
+        promptLoginForStreak();
+        return;
+      }
       syncStatusState = "syncing";
       setSyncBadge("syncing", "☁️ Đang đồng bộ...");
       syncCloudNow();
@@ -803,7 +820,8 @@
 
     if (typeof window.firebase !== "undefined" && typeof window.firebase.auth === "function") {
       try {
-        window.firebase.auth().onAuthStateChanged(() => {
+        window.firebase.auth().onAuthStateChanged((fbUser) => {
+          latestFbUser = fbUser || null;
           renderStreakUI();
           syncCloudNow();
         });
@@ -814,7 +832,7 @@
 
     if (pollTimerId) clearInterval(pollTimerId);
     pollTimerId = setInterval(() => {
-      if (document.visibilityState === "visible" && getFirebaseAuthUser()) {
+      if (document.visibilityState === "visible" && getActiveUser()) {
         syncCloudNow();
       }
     }, 15000);
