@@ -1,13 +1,11 @@
 /**
- * streak.js — Hệ thống Chuỗi Học Tập Đa Thiết Bị (Đồng bộ Đám mây Nguyên tử & Yêu cầu Đăng Nhập)
+ * streak.js — Hệ thống Chuỗi Học Tập Đa Thiết Bị (Direct HTTPS REST Sync + Atomic Merge + Auth Gate)
  *
- * Cơ chế đồng bộ chuẩn xác giữa Desktop & Điện thoại (kể cả iOS In-App Browser):
- * 1. Đợi `firebase.auth().currentUser` khôi phục xong JWT token rồi mới mở kết nối Firestore
- *    (tránh lỗi `permission-denied` lúc 0ms làm chết listener `onSnapshot`).
- * 2. Sử dụng `firebase.firestore.FieldValue.arrayUnion(...dates)` để gộp nguyên tử trên máy chủ Google:
- *    Máy tính có ngày [4/12] + Điện thoại có ngày [5/12] -> tự động gộp thành [4/12, 5/12] (2 ngày liên tiếp),
- *    TUYỆT ĐỐI KHÔNG bao giờ để thiết bị này ghi đè làm mất ngày của thiết bị kia.
- * 3. Kết hợp cả `.get()` chủ động + `.onSnapshot()` thời gian thực + hiển thị huy hiệu trạng thái đồng bộ rõ ràng.
+ * Khắc phục triệt để lỗi lệch dữ liệu trên iOS In-App WebView (Google App, Zalo, Safari, Chrome Mobile):
+ * - Sử dụng trực tiếp giao thức HTTPS REST API của Cloud Firestore (`fetch` với `cache: "no-store"`
+ *   và header `Authorization: Bearer <Firebase_ID_Token>`) kết hợp `appendMissingElements` nguyên tử.
+ * - Vượt qua hoàn toàn lỗi kẹt bộ nhớ đệm IndexedDB cục bộ và lỗi nghẽn luồng WebChannel trên iPhone.
+ * - Chỉ hiển thị huy hiệu xanh `☁️ Đã đồng bộ đa thiết bị` khi CẢ ĐỌC VÀ GHI lên máy chủ đều trả về HTTP 200 OK.
  */
 (function () {
   "use strict";
@@ -15,20 +13,18 @@
   const STREAK_KEY = "tracuunguyento_streak_v1";
   const SESSION_KEY = "tracuunguyento_session_v1";
   const USERS_KEY = "tracuunguyento_users_v1";
+  const FIREBASE_PROJECT_ID = "tracuunguyento";
+  const FIRESTORE_REST_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
   const MIN_STREAK_DAYS = 3;
 
   const initNow = new Date();
   let viewYear = initNow.getFullYear();
   let viewMonth = initNow.getMonth();
 
-  let activeSyncUid = null;
-  let unsubscribePrimary = null;
-  let unsubscribeFallback = null;
-  let unsubscribeEmailDoc = null;
-  let isPrimaryAlive = false;
-  let isFallbackAlive = false;
   let syncStatusState = "idle"; // "idle" | "syncing" | "synced" | "error"
   let syncStatusDetail = "";
+  let syncInFlightPromise = null;
+  let pollIntervalId = null;
 
   function getFirebaseAuthUser() {
     try {
@@ -183,16 +179,16 @@
     badge.hidden = false;
     badge.className = `streak-sync-badge ${state}`;
     if (state === "synced") {
-      badge.textContent = "☁️ Đã đồng bộ đa thiết bị";
-      badge.title = "Chuỗi học tập của bạn đã được đồng bộ thời gian thực trên Cloud Firestore.";
+      badge.textContent = "☁️ Đã đồng bộ đa thiết bị (Nhấn để làm mới)";
+      badge.title = "Chuỗi học tập đang khớp trực tiếp với máy chủ đám mây. Nhấn để đồng bộ tức thì.";
     } else if (state === "syncing") {
-      badge.textContent = "☁️ Đang đồng bộ...";
-      badge.title = "Đang kết nối và gộp dữ liệu chuỗi trên đám mây...";
+      badge.textContent = "☁️ Đang đồng bộ máy chủ...";
+      badge.title = "Đang tải và hợp nhất chuỗi từ máy chủ đám mây...";
     } else if (state === "error") {
-      badge.textContent = "⚠️ Cần bật Firestore Database";
+      badge.textContent = "⚠️ Lỗi quyền đồng bộ (Nhấn thử lại)";
       badge.title =
         detail ||
-        "Vào Firebase Console (dự án tracuunguyento) -> Firestore Database -> Create database & mở Rules cho phép người dùng đăng nhập đọc/ghi.";
+        "Không thể đọc/ghi dữ liệu chuỗi trên Firestore. Hãy kiểm tra tab Rules trong Firebase Console.";
     } else {
       badge.hidden = true;
     }
@@ -380,327 +376,291 @@
   }
 
   // =========================================================================
-  // ĐỒNG BỘ ĐÁM MÂY NGUYÊN TỬ (ATOMIC ARRAY-UNION + ACTIVE PULL + REALTIME)
+  // TRỰC TIẾP HTTPS REST NO-CACHE TỚI CLOUD FIRESTORE (CHỐNG KẸT CACHE iOS)
   // =========================================================================
-  function getFirestoreDb() {
-    if (typeof window.firebase === "undefined" || typeof window.firebase.firestore !== "function") {
-      return null;
-    }
-    try {
-      return window.firebase.firestore();
-    } catch {
-      return null;
-    }
-  }
-
-  function getDocRefsForUser(db, user) {
-    const refs = [
-      { name: "primary", ref: db.collection("streaks").doc(user.id) },
-      { name: "fallback", ref: db.collection("leaderboard").doc("streak_" + user.id) }
+  function buildCloudDocPaths(uid, email) {
+    const paths = [
+      `streaks/${encodeURIComponent(uid)}`,
+      `leaderboard/${encodeURIComponent("streak_" + uid)}`
     ];
-    const emailDocId = sanitizeEmailDocKey(user.email);
-    if (emailDocId) {
-      refs.push({ name: "email", ref: db.collection("leaderboard").doc(emailDocId) });
+    const emailKey = sanitizeEmailDocKey(email);
+    if (emailKey) {
+      paths.push(`leaderboard/${encodeURIComponent(emailKey)}`);
     }
-    return refs;
+    return paths;
   }
 
-  /**
-   * Ghi ngày lên Cloud bằng `FieldValue.arrayUnion(...cleanDates)`:
-   * Gộp nguyên tử trên server Firestore — KHÔNG BAO GIỜ ghi đè làm mất ngày của thiết bị khác!
-   */
-  async function pushStreakToCloudAtomic(user, datesArray) {
-    if (!user || !user.id) return false;
-    const fbUser = getFirebaseAuthUser();
-    if (!fbUser || fbUser.uid !== user.id) return false; // Chờ Firebase Auth sẵn sàng token
+  async function restFetchDatesFromPath(relPath, idToken) {
+    const bust = Date.now();
+    const url = `${FIRESTORE_REST_BASE}/${relPath}?_t=${bust}`;
+    const res = await fetch(url, {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${idToken}`
+      }
+    });
 
-    const db = getFirestoreDb();
-    if (!db) return false;
+    if (res.status === 404) {
+      return { ok: true, exists: false, dates: [] };
+    }
 
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      return {
+        ok: false,
+        exists: false,
+        dates: [],
+        error: errBody?.error?.message || `HTTP ${res.status}`
+      };
+    }
+
+    const doc = await res.json();
+    const rawValues = doc?.fields?.completedDates?.arrayValue?.values;
+    const dates = Array.isArray(rawValues)
+      ? rawValues.map((v) => v?.stringValue).filter(isValidDateKey)
+      : [];
+
+    return { ok: true, exists: true, dates };
+  }
+
+  async function restAppendDatesToPath(relPath, datesArray, uid, email, idToken) {
     const cleanDates = Array.from(new Set((datesArray || []).filter(isValidDateKey))).sort();
-    if (cleanDates.length === 0) return true;
+    if (cleanDates.length === 0) return { ok: true };
 
-    const hasArrayUnion =
-      window.firebase?.firestore?.FieldValue &&
-      typeof window.firebase.firestore.FieldValue.arrayUnion === "function";
+    const decodedRelPath = relPath
+      .split("/")
+      .map((seg) => decodeURIComponent(seg))
+      .join("/");
 
-    const completedField = hasArrayUnion
-      ? window.firebase.firestore.FieldValue.arrayUnion(...cleanDates)
-      : cleanDates;
+    const docFullName = `projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/${decodedRelPath}`;
+    const commitUrl = `${FIRESTORE_REST_BASE}:commit`;
 
-    const payload = {
-      recordType: "streak_sync",
-      playerId: user.id,
-      email: (user.email || fbUser.email || "").toLowerCase(),
-      completedDates: completedField,
-      updatedAt: new Date().toISOString()
+    const body = {
+      writes: [
+        {
+          update: {
+            name: docFullName,
+            fields: {
+              recordType: { stringValue: "streak_sync" },
+              playerId: { stringValue: String(uid) },
+              email: { stringValue: String(email || "").toLowerCase() }
+            }
+          },
+          updateMask: {
+            fieldPaths: ["recordType", "playerId", "email"]
+          }
+        },
+        {
+          transform: {
+            document: docFullName,
+            fieldTransforms: [
+              {
+                fieldPath: "completedDates",
+                appendMissingElements: {
+                  values: cleanDates.map((d) => ({ stringValue: d }))
+                }
+              },
+              {
+                fieldPath: "updatedAt",
+                setToServerValue: "REQUEST_TIME"
+              }
+            ]
+          }
+        }
+      ]
     };
 
-    const refs = getDocRefsForUser(db, user);
-    let anySuccess = false;
-    let lastErr = null;
+    const res = await fetch(commitUrl, {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    });
 
-    await Promise.all(
-      refs.map(async (item) => {
-        try {
-          await item.ref.set(payload, { merge: true });
-          anySuccess = true;
-        } catch (err) {
-          lastErr = err;
-        }
-      })
-    );
-
-    if (anySuccess) {
-      setSyncBadge("synced");
-    } else if (lastErr) {
-      setSyncBadge("error", lastErr?.message || "");
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      return {
+        ok: false,
+        error: errBody?.error?.message || `HTTP ${res.status}`
+      };
     }
-    return anySuccess;
-  }
-
-  function mergeDatesIntoLocal(userId, incomingDates) {
-    if (!userId || !Array.isArray(incomingDates) || incomingDates.length === 0) return [];
-    const validIncoming = incomingDates.filter(isValidDateKey);
-    const map = loadAllStreaks();
-    const localDates = Array.isArray(map[userId]) ? map[userId].filter(isValidDateKey) : [];
-    const merged = Array.from(new Set([...localDates, ...validIncoming])).sort();
-
-    if (merged.length !== localDates.length || merged.some((d, i) => d !== localDates[i])) {
-      map[userId] = merged;
-      saveAllStreaks(map);
-      renderStreakUI();
-    }
-    return merged;
+    return { ok: true };
   }
 
   /**
-   * Kéo chủ động `.get()` từ tất cả tài liệu Cloud của người dùng (rất quan trọng cho iOS WebView),
-   * gộp với dữ liệu cục bộ trên máy rồi đẩy ngược phần hợp nhất nguyên tử lên Cloud.
+   * Chu trình đồng bộ hoàn chỉnh 2 chiều qua HTTPS REST (không bao giờ dùng cache cũ):
+   * 1. Lấy JWT token tươi từ `firebase.auth().currentUser.getIdToken()`.
+   * 2. Đọc trực tiếp từ cả 3 đường dẫn (`streaks/{uid}`, `leaderboard/streak_{uid}`, `leaderboard/streak_email_{email}`).
+   * 3. Hợp nhất (Set-Union) tất cả các ngày từ máy chủ và từ `localStorage` của máy hiện tại.
+   * 4. Nếu bất kỳ tài liệu nào trên máy chủ còn thiếu ngày sau khi hợp nhất -> ghi nguyên tử `appendMissingElements` lên tất cả tài liệu!
+   * 5. Chỉ bật huy hiệu xanh `☁️ Đã đồng bộ` khi đọc VÀ ghi đều thành công thật sự trên máy chủ.
    */
-  async function performActivePullAndMerge() {
-    const user = getActiveUser();
-    const fbUser = getFirebaseAuthUser();
-    if (!user || !user.id) {
-      setSyncBadge("idle");
-      return;
+  async function syncCloudNow(extraDatesToInclude = []) {
+    if (syncInFlightPromise) {
+      return syncInFlightPromise;
     }
 
-    migrateLegacyGuestIfAny(user.id);
+    syncInFlightPromise = (async () => {
+      try {
+        const user = getActiveUser();
+        if (!user || !user.id) {
+          setSyncBadge("idle");
+          return;
+        }
 
-    // Nếu Firebase Auth chưa khôi phục xong token từ IndexedDB, đợi sự kiện `onAuthStateChanged`
-    if (!fbUser || fbUser.uid !== user.id) {
-      setSyncBadge("syncing");
-      return;
-    }
+        const fbUser = getFirebaseAuthUser();
+        if (!fbUser || !fbUser.uid) {
+          setSyncBadge("syncing");
+          return;
+        }
 
-    const db = getFirestoreDb();
-    if (!db) return;
+        // Luôn ưu tiên UID thật từ Firebase Auth để đồng nhất 100% giữa Desktop & Mobile
+        const canonicalUid = fbUser.uid;
+        const canonicalEmail = (fbUser.email || user.email || "").trim().toLowerCase();
 
-    if (syncStatusState !== "synced") {
-      setSyncBadge("syncing");
-    }
+        migrateLegacyGuestIfAny(canonicalUid);
 
-    const refs = getDocRefsForUser(db, user);
-    const collectedCloudDates = new Set();
-    let anyReadSuccess = false;
-    let lastReadErr = null;
+        // Nếu trong localStorage trước đó từng lưu dưới user.id khác với fbUser.uid, gộp luôn sang canonicalUid
+        const mapBefore = loadAllStreaks();
+        if (user.id !== canonicalUid && Array.isArray(mapBefore[user.id])) {
+          const prevArr = mapBefore[user.id].filter(isValidDateKey);
+          const curArr = Array.isArray(mapBefore[canonicalUid]) ? mapBefore[canonicalUid].filter(isValidDateKey) : [];
+          mapBefore[canonicalUid] = Array.from(new Set([...curArr, ...prevArr])).sort();
+          saveAllStreaks(mapBefore);
+        }
 
-    await Promise.all(
-      refs.map(async (item) => {
-        try {
-          const snap = await item.ref.get();
-          anyReadSuccess = true;
-          if (snap.exists) {
-            const arr = snap.data()?.completedDates;
-            if (Array.isArray(arr)) {
-              arr.filter(isValidDateKey).forEach((d) => collectedCloudDates.add(d));
+        if (syncStatusState !== "synced") {
+          setSyncBadge("syncing");
+        }
+
+        const idToken = await fbUser.getIdToken(false);
+        const paths = buildCloudDocPaths(canonicalUid, canonicalEmail);
+
+        // Bước 1: Đọc tươi từ máy chủ (cache: "no-store")
+        const readResults = await Promise.all(
+          paths.map((p) => restFetchDatesFromPath(p, idToken).catch((e) => ({ ok: false, dates: [], error: e?.message })))
+        );
+
+        const anyReadOk = readResults.some((r) => r.ok);
+        if (!anyReadOk) {
+          const firstErr = readResults.find((r) => r.error)?.error || "";
+          setSyncBadge("error", firstErr);
+          return;
+        }
+
+        const cloudUnionSet = new Set();
+        readResults.forEach((r) => {
+          if (r.ok && Array.isArray(r.dates)) {
+            r.dates.forEach((d) => cloudUnionSet.add(d));
+          }
+        });
+
+        // Bước 2: Gộp với dữ liệu trên máy hiện tại + ngày vừa hoàn thành (nếu có)
+        const map = loadAllStreaks();
+        const localDates = Array.isArray(map[canonicalUid]) ? map[canonicalUid].filter(isValidDateKey) : [];
+        const mergedArr = Array.from(
+          new Set([...localDates, ...Array.from(cloudUnionSet), ...(extraDatesToInclude || []).filter(isValidDateKey)])
+        ).sort();
+
+        // Lưu kết quả đã hợp nhất vào cả `canonicalUid` và `user.id` trong localStorage
+        const localChanged =
+          mergedArr.length !== localDates.length || mergedArr.some((d, idx) => d !== localDates[idx]);
+        if (localChanged || user.id !== canonicalUid) {
+          map[canonicalUid] = mergedArr;
+          if (user.id) map[user.id] = mergedArr;
+          saveAllStreaks(map);
+          renderStreakUI();
+        }
+
+        // Bước 3: Kiểm tra xem có đường dẫn nào trên máy chủ chưa chứa đủ tất cả các ngày trong `mergedArr` không
+        if (mergedArr.length > 0) {
+          const pathsNeedingUpdate = paths.filter((_, idx) => {
+            const r = readResults[idx];
+            if (!r || !r.ok) return true; // Thử ghi lên cả các đường dẫn có quyền ghi
+            if (!r.exists) return true;
+            return mergedArr.some((d) => !r.dates.includes(d));
+          });
+
+          if (pathsNeedingUpdate.length > 0) {
+            const writeResults = await Promise.all(
+              pathsNeedingUpdate.map((p) =>
+                restAppendDatesToPath(p, mergedArr, canonicalUid, canonicalEmail, idToken).catch((e) => ({
+                  ok: false,
+                  error: e?.message
+                }))
+              )
+            );
+            const anyWriteOk = writeResults.some((w) => w.ok);
+            if (!anyWriteOk) {
+              const firstWriteErr = writeResults.find((w) => w.error)?.error || "";
+              setSyncBadge("error", `Chưa ghi được lên Cloud: ${firstWriteErr}`);
+              return;
             }
           }
-        } catch (err) {
-          lastReadErr = err;
         }
-      })
-    );
 
-    if (!anyReadSuccess) {
-      setSyncBadge("error", lastReadErr?.message || "");
-      return;
-    }
-
-    const cloudArr = Array.from(collectedCloudDates);
-    if (cloudArr.length > 0) {
-      mergeDatesIntoLocal(user.id, cloudArr);
-    }
-
-    // Kiểm tra xem máy hiện tại có ngày nào mà Cloud chưa có đủ không -> đẩy nguyên tử lên Cloud
-    const allLocalNow = Array.from(getCompletedSetForUser(user));
-    const missingOnCloud = allLocalNow.some((d) => !collectedCloudDates.has(d));
-    if (allLocalNow.length > 0 && (missingOnCloud || collectedCloudDates.size < allLocalNow.length)) {
-      await pushStreakToCloudAtomic(user, allLocalNow);
-    } else {
-      setSyncBadge("synced");
-    }
-  }
-
-  function stopCloudListeners() {
-    if (unsubscribePrimary) {
-      try { unsubscribePrimary(); } catch {}
-      unsubscribePrimary = null;
-    }
-    if (unsubscribeFallback) {
-      try { unsubscribeFallback(); } catch {}
-      unsubscribeFallback = null;
-    }
-    if (unsubscribeEmailDoc) {
-      try { unsubscribeEmailDoc(); } catch {}
-      unsubscribeEmailDoc = null;
-    }
-    isPrimaryAlive = false;
-    isFallbackAlive = false;
-    activeSyncUid = null;
-  }
-
-  function startRealtimeCloudSync() {
-    const user = getActiveUser();
-    const fbUser = getFirebaseAuthUser();
-
-    if (!user || !user.id) {
-      stopCloudListeners();
-      setSyncBadge("idle");
-      return;
-    }
-
-    migrateLegacyGuestIfAny(user.id);
-
-    // Chưa có token Firebase Auth -> chờ `ntvt-auth-changed` từ `fbAuth.onAuthStateChanged`!
-    if (!fbUser || fbUser.uid !== user.id) {
-      setSyncBadge("syncing");
-      return;
-    }
-
-    // Luôn thực hiện 1 lượt kéo + gộp chủ động để đảm bảo khớp ngay trên cả iOS/Mobile
-    performActivePullAndMerge();
-
-    if (activeSyncUid === user.id && (isPrimaryAlive || isFallbackAlive)) {
-      return;
-    }
-
-    stopCloudListeners();
-    activeSyncUid = user.id;
-
-    const db = getFirestoreDb();
-    if (!db) return;
-
-    const handleSnapshot = (snap) => {
-      const latestUser = getActiveUser();
-      if (!latestUser || latestUser.id !== user.id) return;
-      setSyncBadge("synced");
-      if (!snap.exists) {
-        const localArr = Array.from(getCompletedSetForUser(latestUser));
-        if (localArr.length > 0) {
-          pushStreakToCloudAtomic(latestUser, localArr);
-        }
-        return;
+        setSyncBadge("synced");
+        renderStreakUI();
+      } catch (err) {
+        setSyncBadge("error", err?.message || "");
+      } finally {
+        syncInFlightPromise = null;
       }
-      const remoteDates = Array.isArray(snap.data()?.completedDates) ? snap.data().completedDates : [];
-      if (remoteDates.length > 0) {
-        mergeDatesIntoLocal(latestUser.id, remoteDates);
-      }
-      const localAfter = Array.from(getCompletedSetForUser(latestUser));
-      if (localAfter.some((d) => !remoteDates.includes(d))) {
-        pushStreakToCloudAtomic(latestUser, localAfter);
-      }
-    };
+    })();
 
-    // 1. Lắng nghe `streaks/{uid}`
-    try {
-      isPrimaryAlive = true;
-      unsubscribePrimary = db
-        .collection("streaks")
-        .doc(user.id)
-        .onSnapshot(handleSnapshot, (err) => {
-          isPrimaryAlive = false;
-          unsubscribePrimary = null;
-          if (!isFallbackAlive) {
-            setSyncBadge("error", err?.message || "");
-          }
-        });
-    } catch {
-      isPrimaryAlive = false;
-    }
-
-    // 2. Lắng nghe kênh dự phòng `leaderboard/streak_{uid}`
-    try {
-      isFallbackAlive = true;
-      unsubscribeFallback = db
-        .collection("leaderboard")
-        .doc("streak_" + user.id)
-        .onSnapshot(handleSnapshot, (err) => {
-          isFallbackAlive = false;
-          unsubscribeFallback = null;
-          if (!isPrimaryAlive) {
-            setSyncBadge("error", err?.message || "");
-          }
-        });
-    } catch {
-      isFallbackAlive = false;
-    }
-
-    // 3. Lắng nghe theo E-mail xác thực `leaderboard/streak_email_{email}`
-    const emailDocId = sanitizeEmailDocKey(user.email || fbUser.email);
-    if (emailDocId) {
-      try {
-        unsubscribeEmailDoc = db
-          .collection("leaderboard")
-          .doc(emailDocId)
-          .onSnapshot(handleSnapshot, () => {
-            unsubscribeEmailDoc = null;
-          });
-      } catch {
-        unsubscribeEmailDoc = null;
-      }
-    }
+    return syncInFlightPromise;
   }
 
   function recordTodayCompletion() {
     const user = getActiveUser();
-    if (!user || !user.id) {
+    const fbUser = getFirebaseAuthUser();
+    const uid = fbUser?.uid || user?.id;
+
+    if (!uid) {
       renderStreakUI();
       showMiniPopup();
       return;
     }
 
-    const map = loadAllStreaks();
-    const arr = Array.isArray(map[user.id]) ? map[user.id].filter(isValidDateKey) : [];
     const todayKey = toDateKey(new Date());
+    const map = loadAllStreaks();
+    const arr = Array.isArray(map[uid]) ? map[uid].filter(isValidDateKey) : [];
     if (!arr.includes(todayKey)) {
       arr.push(todayKey);
       arr.sort();
-      map[user.id] = arr;
+      map[uid] = arr;
+      if (user?.id && user.id !== uid) {
+        map[user.id] = arr;
+      }
       saveAllStreaks(map);
     }
 
-    pushStreakToCloudAtomic(user, map[user.id] || arr);
     renderStreakUI();
     showMiniPopup();
+    syncCloudNow([todayKey]);
   }
 
   window.ChemLabStreak = {
     recordTodayCompletion,
     renderStreakUI,
     showMiniPopup,
-    syncNow: startRealtimeCloudSync
+    syncNow: () => syncCloudNow()
   };
 
   function initStreak() {
     document.getElementById("streakTriggerBtn")?.addEventListener("click", () => {
+      syncCloudNow();
       const popup = document.getElementById("streakMiniPopup");
       if (popup?.hidden) showMiniPopup();
       else hideMiniPopup();
     });
 
     document.getElementById("headerStreakPill")?.addEventListener("click", () => {
+      syncCloudNow();
       const popup = document.getElementById("streakMiniPopup");
       if (popup?.hidden) showMiniPopup();
       else hideMiniPopup();
@@ -710,9 +670,9 @@
     document.getElementById("streakPopupLoginBtn")?.addEventListener("click", promptLoginForStreak);
     document.getElementById("streakCalLoginBtn")?.addEventListener("click", promptLoginForStreak);
 
-    // Nhấn vào huy hiệu đồng bộ để chủ động làm mới đồng bộ ngay lập tức
     document.getElementById("streakSyncBadge")?.addEventListener("click", () => {
-      startRealtimeCloudSync();
+      setSyncBadge("syncing");
+      syncCloudNow();
     });
 
     document.getElementById("streakPrevMonthBtn")?.addEventListener("click", () => {
@@ -734,8 +694,8 @@
     });
 
     window.addEventListener("ntvt-auth-changed", () => {
-      startRealtimeCloudSync();
       renderStreakUI();
+      syncCloudNow();
     });
 
     window.addEventListener("storage", () => {
@@ -744,27 +704,33 @@
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
-        startRealtimeCloudSync();
-        renderStreakUI();
+        syncCloudNow();
       }
     });
     window.addEventListener("focus", () => {
-      startRealtimeCloudSync();
-      renderStreakUI();
+      syncCloudNow();
     });
 
-    // Cũng gắn trực tiếp vào Firebase Auth nếu có để bắt ngay khoảnh khắc token sẵn sàng
     if (typeof window.firebase !== "undefined" && typeof window.firebase.auth === "function") {
       try {
         window.firebase.auth().onAuthStateChanged(() => {
-          startRealtimeCloudSync();
           renderStreakUI();
+          syncCloudNow();
         });
       } catch {
         // Ignore
       }
     }
 
+    // Tự động đồng bộ nhẹ mỗi 12 giây khi trang đang hiển thị (giúp iOS WebView tự cập nhật mà không cần tải lại trang)
+    if (pollIntervalId) clearInterval(pollIntervalId);
+    pollIntervalId = setInterval(() => {
+      if (document.visibilityState === "visible" && getFirebaseAuthUser()) {
+        syncCloudNow();
+      }
+    }, 12000);
+
+    // Kiểm tra qua 12h00 đêm
     let lastDayKey = toDateKey(new Date());
     setInterval(() => {
       const currentKey = toDateKey(new Date());
@@ -774,8 +740,8 @@
       }
     }, 30000);
 
-    startRealtimeCloudSync();
     renderStreakUI();
+    syncCloudNow();
   }
 
   document.addEventListener("DOMContentLoaded", initStreak);
