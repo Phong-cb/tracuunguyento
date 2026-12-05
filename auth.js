@@ -7,6 +7,7 @@
 
   const USERS_KEY = "tracuunguyento_users_v1";
   const SESSION_KEY = "tracuunguyento_session_v1";
+  const RECOVERY_WORKER_URL = "https://chem-chatbot-proxy.tanphongngao.workers.dev";
 
   const firebaseConfig = {
     apiKey: "AIzaSyDX4Scnng3RgLCsWZKju9nLMOVyTdXLO_U",
@@ -119,6 +120,7 @@
       provider,
       photoURL: prev?.customAvatar ? prev.photoURL : (prev?.photoURL || fbUser.photoURL || ""),
       customAvatar: Boolean(prev?.customAvatar),
+      recoveryEmail: prev?.recoveryEmail || "",
       createdAt: prev ? prev.createdAt : now,
       lastLoginAt: now
     };
@@ -314,10 +316,19 @@
     if (!modal) return;
     closeDropdown();
     closeNavDrawerIfOpen();
+    showMainAuthFromForgot();
     switchAuthTab(defaultTab);
     setAlert("authAlertBox", "");
     modal.hidden = false;
     document.body.style.overflow = "hidden";
+  }
+
+  function showMainAuthFromForgot() {
+    const mainView = document.getElementById("authMainView");
+    const forgotView = document.getElementById("authForgotView");
+    if (mainView) mainView.hidden = false;
+    if (forgotView) forgotView.hidden = true;
+    setAlert("forgotAlertBox", "");
   }
 
   function closeAuthModal() {
@@ -440,12 +451,16 @@
     const countEl = document.getElementById("savedAccountsCount");
     const listEl = document.getElementById("savedAccountsList");
     const nameInput = document.getElementById("profileEditName");
+    const recInput = document.getElementById("profileEditRecoveryEmail");
 
     if (avatar) {
       applyAvatarToEl(avatar, current.name, draftAvatarURL, providerInfo.color);
     }
     if (nameInput) {
       nameInput.value = current.name;
+    }
+    if (recInput) {
+      recInput.value = current.recoveryEmail || "";
     }
     document.querySelectorAll(".avatar-preset-btn[data-avatar-preset]").forEach((b) => {
       b.classList.toggle("active", b.getAttribute("data-avatar-preset") === draftAvatarURL);
@@ -534,6 +549,7 @@
 
       const name = document.getElementById("regName")?.value.trim() || "";
       const email = (document.getElementById("regEmail")?.value || "").trim().toLowerCase();
+      const recoveryEmail = (document.getElementById("regRecoveryEmail")?.value || "").trim().toLowerCase();
       const pw = document.getElementById("regPassword")?.value || "";
       const pwConfirm = document.getElementById("regPasswordConfirm")?.value || "";
 
@@ -543,6 +559,10 @@
       }
       if (!isValidEmail(email)) {
         setAlert("authAlertBox", "Địa chỉ E-mail không hợp lệ.");
+        return;
+      }
+      if (recoveryEmail && !isValidEmail(recoveryEmail)) {
+        setAlert("authAlertBox", "E-mail khôi phục không hợp lệ (hoặc hãy để trống để bỏ qua).");
         return;
       }
       if (pw.length < 6) {
@@ -560,6 +580,26 @@
         if (cred.user) {
           await cred.user.updateProfile({ displayName: name });
           const user = syncFirebaseUserToLocal(cred.user);
+          if (user && recoveryEmail) {
+            const users = loadUsers();
+            const uIdx = users.findIndex((u) => u.id === user.id);
+            if (uIdx !== -1) {
+              users[uIdx].recoveryEmail = recoveryEmail;
+              saveUsers(users);
+            }
+          }
+          if (typeof window.firebase !== "undefined" && typeof window.firebase.firestore === "function") {
+            try {
+              await window.firebase.firestore().collection("users").doc(cred.user.uid).set({
+                uid: cred.user.uid,
+                email,
+                recoveryEmail: recoveryEmail || "",
+                updatedAt: new Date().toISOString()
+              }, { merge: true });
+            } catch {
+              // Ignore Firestore write error
+            }
+          }
           e.target.reset();
           updateHeaderUI();
           closeAuthModal();
@@ -678,8 +718,13 @@
       const current = getCurrentUser();
       if (!current) return;
       const newName = (document.getElementById("profileEditName")?.value || "").trim();
+      const newRecovery = (document.getElementById("profileEditRecoveryEmail")?.value || "").trim().toLowerCase();
       if (newName.length < 2) {
         showToast("Tên hiển thị phải có ít nhất 2 ký tự.");
+        return;
+      }
+      if (newRecovery && !isValidEmail(newRecovery)) {
+        showToast("E-mail khôi phục không hợp lệ.");
         return;
       }
 
@@ -690,7 +735,21 @@
         users[idx].customName = true;
         users[idx].photoURL = draftAvatarURL;
         users[idx].customAvatar = true;
+        users[idx].recoveryEmail = newRecovery;
         saveUsers(users);
+      }
+
+      if (typeof window.firebase !== "undefined" && typeof window.firebase.firestore === "function") {
+        try {
+          await window.firebase.firestore().collection("users").doc(current.id).set({
+            uid: current.id,
+            email: current.email,
+            recoveryEmail: newRecovery,
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+        } catch {
+          // Ignore Firestore user doc error
+        }
       }
 
       if (fbAuth && fbAuth.currentUser) {
@@ -744,6 +803,203 @@
 
     document.getElementById("authLogoutBtn")?.addEventListener("click", logout);
     document.getElementById("profileLogoutBtn")?.addEventListener("click", logout);
+
+    // =========================================================
+    // QUÊN MẬT KHẨU (3 BƯỚC: E-MAIL KHÔI PHỤC -> OTP -> MẬT KHẨU MỚI)
+    // =========================================================
+    let forgotChallengeToken = "";
+    let forgotResetToken = "";
+    let forgotAccountEmailVal = "";
+    let forgotRecoveryEmailVal = "";
+    let forgotResendTimer = null;
+    let forgotExpiryTimer = null;
+
+    function setForgotStep(step) {
+      const f1 = document.getElementById("forgotStep1Form");
+      const f2 = document.getElementById("forgotStep2Form");
+      const f3 = document.getElementById("forgotStep3Form");
+      if (f1) f1.hidden = step !== 1;
+      if (f2) f2.hidden = step !== 2;
+      if (f3) f3.hidden = step !== 3;
+      document.querySelectorAll(".forgot-step-pill[data-fstep]").forEach((p) => {
+        const s = Number(p.getAttribute("data-fstep"));
+        p.classList.toggle("active", s === step);
+        p.classList.toggle("done", s < step);
+      });
+      setAlert("forgotAlertBox", "");
+    }
+
+    function startForgotTimers() {
+      clearInterval(forgotResendTimer);
+      clearInterval(forgotExpiryTimer);
+      const resendBtn = document.getElementById("forgotResendBtn");
+      const expEl = document.getElementById("forgotOtpExpiryText");
+
+      let cooldown = 60;
+      if (resendBtn) {
+        resendBtn.disabled = true;
+        resendBtn.textContent = `Gửi lại mã (${cooldown}s)`;
+      }
+      forgotResendTimer = setInterval(() => {
+        cooldown -= 1;
+        if (!resendBtn) return;
+        if (cooldown <= 0) {
+          clearInterval(forgotResendTimer);
+          resendBtn.disabled = false;
+          resendBtn.textContent = "Gửi lại mã xác thực";
+        } else {
+          resendBtn.textContent = `Gửi lại mã (${cooldown}s)`;
+        }
+      }, 1000);
+
+      let expLeft = 300;
+      const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+      if (expEl) expEl.textContent = `Mã có hiệu lực trong ${fmt(expLeft)}`;
+      forgotExpiryTimer = setInterval(() => {
+        expLeft -= 1;
+        if (!expEl) return;
+        if (expLeft <= 0) {
+          clearInterval(forgotExpiryTimer);
+          expEl.textContent = "Mã OTP đã hết hạn — vui lòng gửi lại mã";
+        } else {
+          expEl.textContent = `Mã có hiệu lực trong ${fmt(expLeft)}`;
+        }
+      }, 1000);
+    }
+
+    document.getElementById("openForgotBtn")?.addEventListener("click", () => {
+      const mainView = document.getElementById("authMainView");
+      const forgotView = document.getElementById("authForgotView");
+      if (mainView) mainView.hidden = true;
+      if (forgotView) forgotView.hidden = false;
+      setForgotStep(1);
+    });
+
+    document.getElementById("forgotBackToLoginBtn")?.addEventListener("click", () => {
+      clearInterval(forgotResendTimer);
+      clearInterval(forgotExpiryTimer);
+      showMainAuthFromForgot();
+      switchAuthTab("login");
+    });
+
+    async function requestForgotOtp(accountEmail, recoveryEmail) {
+      const res = await fetch(`${RECOVERY_WORKER_URL}/api/forgot/request-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountEmail, recoveryEmail })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || "E-mail khôi phục không khớp hoặc chưa được thiết lập.");
+      }
+      return data;
+    }
+
+    document.getElementById("forgotStep1Form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const accEmail = (document.getElementById("forgotAccountEmail")?.value || "").trim().toLowerCase();
+      const recEmail = (document.getElementById("forgotRecoveryEmail")?.value || "").trim().toLowerCase();
+      if (!isValidEmail(accEmail) || !isValidEmail(recEmail)) {
+        setAlert("forgotAlertBox", "Vui lòng nhập đúng định dạng cả E-mail tài khoản và E-mail khôi phục.");
+        return;
+      }
+      const btn = document.getElementById("forgotStep1Btn");
+      if (btn) { btn.disabled = true; btn.textContent = "Đang gửi mã OTP..."; }
+      try {
+        const data = await requestForgotOtp(accEmail, recEmail);
+        forgotAccountEmailVal = accEmail;
+        forgotRecoveryEmailVal = recEmail;
+        forgotChallengeToken = data.challengeToken;
+        setForgotStep(2);
+        startForgotTimers();
+        setAlert("forgotAlertBox", `Đã gửi mã OTP 6 số tới ${recEmail}. Hãy kiểm tra hộp thư (kể cả Spam).`, true);
+      } catch (err) {
+        setAlert("forgotAlertBox", err.message || "Không thể gửi mã OTP.");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Kiểm tra & Gửi mã OTP"; }
+      }
+    });
+
+    document.getElementById("forgotResendBtn")?.addEventListener("click", async () => {
+      if (!forgotAccountEmailVal || !forgotRecoveryEmailVal) return;
+      const btn = document.getElementById("forgotResendBtn");
+      if (btn) btn.disabled = true;
+      try {
+        const data = await requestForgotOtp(forgotAccountEmailVal, forgotRecoveryEmailVal);
+        forgotChallengeToken = data.challengeToken;
+        startForgotTimers();
+        setAlert("forgotAlertBox", `Đã gửi lại mã OTP mới tới ${forgotRecoveryEmailVal}.`, true);
+      } catch (err) {
+        setAlert("forgotAlertBox", err.message || "Gửi lại mã thất bại.");
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    document.getElementById("forgotStep2Form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const otp = (document.getElementById("forgotOtpInput")?.value || "").trim();
+      if (!/^\d{6}$/.test(otp)) {
+        setAlert("forgotAlertBox", "Mã OTP phải gồm đúng 6 chữ số.");
+        return;
+      }
+      const btn = document.getElementById("forgotStep2Btn");
+      if (btn) { btn.disabled = true; btn.textContent = "Đang xác thực..."; }
+      try {
+        const res = await fetch(`${RECOVERY_WORKER_URL}/api/forgot/verify-otp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ challengeToken: forgotChallengeToken, otp })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !data.ok) {
+          throw new Error((data && data.error) || "Mã OTP không chính xác hoặc đã hết hạn.");
+        }
+        forgotResetToken = data.resetToken;
+        clearInterval(forgotResendTimer);
+        clearInterval(forgotExpiryTimer);
+        setForgotStep(3);
+      } catch (err) {
+        setAlert("forgotAlertBox", err.message || "Xác thực OTP thất bại.");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Xác nhận mã OTP"; }
+      }
+    });
+
+    document.getElementById("forgotStep3Form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const newPw = document.getElementById("forgotNewPassword")?.value || "";
+      const confirmPw = document.getElementById("forgotConfirmPassword")?.value || "";
+      if (newPw.length < 6) {
+        setAlert("forgotAlertBox", "Mật khẩu mới phải có ít nhất 6 ký tự.");
+        return;
+      }
+      if (newPw !== confirmPw) {
+        setAlert("forgotAlertBox", "Mật khẩu xác thực không khớp.");
+        return;
+      }
+      const btn = document.getElementById("forgotStep3Btn");
+      if (btn) { btn.disabled = true; btn.textContent = "Đang cập nhật..."; }
+      try {
+        const res = await fetch(`${RECOVERY_WORKER_URL}/api/forgot/reset-password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ resetToken: forgotResetToken, newPassword: newPw })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !data.ok) {
+          throw new Error((data && data.error) || "Không thể đổi mật khẩu.");
+        }
+        e.target.reset();
+        showMainAuthFromForgot();
+        switchAuthTab("login");
+        setAlert("authAlertBox", "Đổi mật khẩu thành công! Hãy đăng nhập bằng mật khẩu mới.", true);
+        showToast("Đổi mật khẩu thành công!");
+      } catch (err) {
+        setAlert("forgotAlertBox", err.message || "Đổi mật khẩu thất bại.");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Đổi mật khẩu & Hoàn tất"; }
+      }
+    });
 
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {

@@ -6420,3 +6420,79 @@ code {
   background: rgba(245, 158, 11, 0.16);
   color: #fcd34d;
 }
+
+
+/* =========================================================
+   FORGOT PASSWORD 3-STEP FLOW & RECOVERY EMAIL
+   ========================================================= */
+.auth-link-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #7dd3fc;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 2px;
+  align-self: center;
+  transition: color 0.18s ease, opacity 0.18s ease;
+}
+
+.auth-link-btn:hover:not(:disabled) {
+  color: #fff;
+  text-decoration: underline;
+}
+
+.auth-link-btn:disabled {
+  color: #64748b;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.forgot-steps-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.forgot-step-pill {
+  text-align: center;
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 6px 4px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #94a3b8;
+}
+
+.forgot-step-pill.active {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: #38bdf8;
+  color: #7dd3fc;
+}
+
+.forgot-step-pill.done {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+
+.otp-input {
+  text-align: center;
+  font-family: var(--font-mono) !important;
+  font-size: 1.45rem !important;
+  font-weight: 800;
+  letter-spacing: 0.4em;
+}
+
+.forgot-otp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}

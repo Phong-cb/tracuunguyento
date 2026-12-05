@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261205e" />
+  <link rel="stylesheet" href="styles.css?v=20261205f" />
   <!-- KaTeX + mhchem để hiển thị công thức Hóa học & Toán học chuẩn đẹp -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="chatbot.css?v=20261205e" />
@@ -1030,6 +1030,7 @@
             </div>
           </div>
           <button type="submit" class="auth-submit-btn">Đăng nhập bằng E-mail</button>
+          <button type="button" class="auth-link-btn" id="openForgotBtn">Quên mật khẩu?</button>
         </form>
 
         <!-- Email Register Form -->
@@ -1041,6 +1042,10 @@
           <div class="auth-field">
             <label for="regEmail">Địa chỉ E-mail</label>
             <input type="email" id="regEmail" placeholder="name@example.com" autocomplete="email" required />
+          </div>
+          <div class="auth-field">
+            <label for="regRecoveryEmail">E-mail khôi phục <small style="color:#94a3b8;font-weight:400;">(tùy chọn — có thể bỏ qua)</small></label>
+            <input type="email" id="regRecoveryEmail" placeholder="email-khoi-phuc@example.com" autocomplete="email" />
           </div>
           <div class="auth-field">
             <label for="regPassword">Mật khẩu (tối thiểu 6 ký tự)</label>
@@ -1088,6 +1093,71 @@
           <button type="submit" class="auth-submit-btn" id="oauthSubmitBtn">Xác nhận &amp; Đăng nhập</button>
         </form>
       </div>
+
+      <!-- Forgot Password 3-Step Sub-View -->
+      <div id="authForgotView" hidden>
+        <button type="button" class="auth-back-btn" id="forgotBackToLoginBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Quay lại đăng nhập</span>
+        </button>
+
+        <div class="auth-dialog-header" style="margin-bottom:12px;">
+          <h2 id="forgotTitle">Khôi Phục Mật Khẩu</h2>
+          <p id="forgotSubtitle">Nhập E-mail tài khoản và E-mail khôi phục đã lưu để nhận mã xác thực OTP.</p>
+        </div>
+
+        <div class="forgot-steps-bar" id="forgotStepsBar">
+          <span class="forgot-step-pill active" data-fstep="1">1. Xác minh</span>
+          <span class="forgot-step-pill" data-fstep="2">2. Mã OTP</span>
+          <span class="forgot-step-pill" data-fstep="3">3. Mật khẩu mới</span>
+        </div>
+
+        <div class="auth-alert" id="forgotAlertBox" hidden></div>
+
+        <!-- Step 1: Verify Account + Recovery Email -->
+        <form class="auth-form" id="forgotStep1Form" novalidate>
+          <div class="auth-field">
+            <label for="forgotAccountEmail">E-mail đăng nhập của tài khoản</label>
+            <input type="email" id="forgotAccountEmail" placeholder="tai-khoan@example.com" required />
+          </div>
+          <div class="auth-field">
+            <label for="forgotRecoveryEmail">E-mail khôi phục</label>
+            <input type="email" id="forgotRecoveryEmail" placeholder="email-khoi-phuc@example.com" required />
+          </div>
+          <button type="submit" class="auth-submit-btn" id="forgotStep1Btn">Kiểm tra &amp; Gửi mã OTP</button>
+        </form>
+
+        <!-- Step 2: Enter 6-digit OTP + Resend -->
+        <form class="auth-form" id="forgotStep2Form" hidden novalidate>
+          <div class="auth-field">
+            <label for="forgotOtpInput">Mã xác thực OTP (6 chữ số)</label>
+            <input type="text" id="forgotOtpInput" class="otp-input" inputmode="numeric" maxlength="6" placeholder="••••••" required />
+          </div>
+          <div class="forgot-otp-meta">
+            <span id="forgotOtpExpiryText">Mã có hiệu lực trong 05:00</span>
+            <button type="button" class="auth-link-btn" id="forgotResendBtn">Gửi lại mã xác thực</button>
+          </div>
+          <button type="submit" class="auth-submit-btn" id="forgotStep2Btn">Xác nhận mã OTP</button>
+        </form>
+
+        <!-- Step 3: Set New Password -->
+        <form class="auth-form" id="forgotStep3Form" hidden novalidate>
+          <div class="auth-field">
+            <label for="forgotNewPassword">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+            <div class="auth-password-wrap">
+              <input type="password" id="forgotNewPassword" placeholder="Nhập mật khẩu mới..." minlength="6" required />
+              <button type="button" class="auth-eye-btn" data-toggle-pw="forgotNewPassword" aria-label="Hiện/ẩn mật khẩu">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="auth-field">
+            <label for="forgotConfirmPassword">Xác thực lại mật khẩu mới</label>
+            <input type="password" id="forgotConfirmPassword" placeholder="Nhập lại mật khẩu mới..." minlength="6" required />
+          </div>
+          <button type="submit" class="auth-submit-btn" id="forgotStep3Btn">Đổi mật khẩu &amp; Hoàn tất</button>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -1112,6 +1182,10 @@
         <div class="auth-field">
           <label for="profileEditName">Đổi tên hiển thị</label>
           <input type="text" id="profileEditName" placeholder="Nhập tên hiển thị mới..." minlength="2" maxlength="40" required />
+        </div>
+        <div class="auth-field">
+          <label for="profileEditRecoveryEmail">E-mail khôi phục mật khẩu <small style="color:#94a3b8;font-weight:400;">(dùng khi quên mật khẩu)</small></label>
+          <input type="email" id="profileEditRecoveryEmail" placeholder="email-khoi-phuc@example.com" />
         </div>
         <div class="auth-field">
           <label>Chọn Avatar có sẵn hoặc tải ảnh lên</label>
@@ -1271,7 +1345,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="auth.js?v=20261205e"></script>
+  <script src="auth.js?v=20261205f"></script>
   <script src="solubility.js?v=20261204k"></script>
   <script src="games.js?v=20261205e"></script>
   <script src="streak.js?v=20261205l"></script>
