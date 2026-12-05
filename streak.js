@@ -402,6 +402,16 @@
     });
 
     if (res.status === 404) {
+      const errBody = await res.json().catch(() => null);
+      const errMsg = errBody?.error?.message || "";
+      if (/does not exist|datastore\/setup/i.test(errMsg)) {
+        return {
+          ok: false,
+          exists: false,
+          dates: [],
+          error: "Chưa tạo Firestore Database trên Firebase Console."
+        };
+      }
       return { ok: true, exists: false, dates: [] };
     }
 
@@ -449,24 +459,19 @@
           },
           updateMask: {
             fieldPaths: ["recordType", "playerId", "email"]
-          }
-        },
-        {
-          transform: {
-            document: docFullName,
-            fieldTransforms: [
-              {
-                fieldPath: "completedDates",
-                appendMissingElements: {
-                  values: cleanDates.map((d) => ({ stringValue: d }))
-                }
-              },
-              {
-                fieldPath: "updatedAt",
-                setToServerValue: "REQUEST_TIME"
+          },
+          updateTransforms: [
+            {
+              fieldPath: "completedDates",
+              appendMissingElements: {
+                values: cleanDates.map((d) => ({ stringValue: d }))
               }
-            ]
-          }
+            },
+            {
+              fieldPath: "updatedAt",
+              setToServerValue: "REQUEST_TIME"
+            }
+          ]
         }
       ]
     };
