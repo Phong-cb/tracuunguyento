@@ -391,8 +391,7 @@
   }
 
   async function restFetchDatesFromPath(relPath, idToken) {
-    const bust = Date.now();
-    const url = `${FIRESTORE_REST_BASE}/${relPath}?_t=${bust}`;
+    const url = `${FIRESTORE_REST_BASE}/${relPath}`;
     const res = await fetch(url, {
       method: "GET",
       cache: "no-store",
@@ -538,7 +537,7 @@
           saveAllStreaks(mapBefore);
         }
 
-        if (syncStatusState !== "synced") {
+        if (syncStatusState !== "synced" && syncStatusState !== "error") {
           setSyncBadge("syncing");
         }
 
@@ -676,6 +675,7 @@
     document.getElementById("streakCalLoginBtn")?.addEventListener("click", promptLoginForStreak);
 
     document.getElementById("streakSyncBadge")?.addEventListener("click", () => {
+      syncStatusState = "syncing";
       setSyncBadge("syncing");
       syncCloudNow();
     });
