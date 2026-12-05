@@ -10,10 +10,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261205d" />
+  <link rel="stylesheet" href="styles.css?v=20261205e" />
   <!-- KaTeX + mhchem để hiển thị công thức Hóa học & Toán học chuẩn đẹp -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="chatbot.css?v=20261205d" />
+  <link rel="stylesheet" href="chatbot.css?v=20261205e" />
 </head>
 <body>
   <!-- Ambient Cosmic Background -->
@@ -605,9 +605,12 @@
             <h3>📅 Cuốn Lịch Chuỗi Học Tập</h3>
             <p id="streakCalSub">Hoàn thành tối thiểu 3 ngày liên tiếp để mở khóa chuỗi lửa. Sau 12h00 đêm chuỗi sẽ tạm tắt cho đến khi hoàn thành câu đố hôm nay.</p>
           </div>
-          <div class="streak-corner-badge" id="streakCornerBadge">
-            <span class="streak-flame-icon gray" id="streakCornerFlame">🔥</span>
-            <strong id="streakCornerCount">0 ngày liên tiếp</strong>
+          <div class="streak-corner-group">
+            <button type="button" class="streak-sync-badge" id="streakSyncBadge" hidden>☁️ Đang đồng bộ...</button>
+            <div class="streak-corner-badge" id="streakCornerBadge">
+              <span class="streak-flame-icon gray" id="streakCornerFlame">🔥</span>
+              <strong id="streakCornerCount">0 ngày liên tiếp</strong>
+            </div>
           </div>
         </div>
         <div class="streak-auth-lock-banner" id="streakAuthLockBanner" hidden>
@@ -1268,10 +1271,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="auth.js?v=20261205d"></script>
+  <script src="auth.js?v=20261205e"></script>
   <script src="solubility.js?v=20261204k"></script>
-  <script src="games.js?v=20261204r"></script>
-  <script src="streak.js?v=20261205d"></script>
+  <script src="games.js?v=20261205e"></script>
+  <script src="streak.js?v=20261205e"></script>
   <script src="game_balance.js?v=20261204n"></script>
   <script src="game_quiz.js?v=20261204s"></script>
   <script src="app.js?v=20261204j"></script>
@@ -1279,6 +1282,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
-  <script defer src="chatbot.js?v=20261205d"></script>
+  <script defer src="chatbot.js?v=20261205e"></script>
 </body>
 </html>

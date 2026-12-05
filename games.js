@@ -889,11 +889,15 @@
       });
     });
 
-    // Refresh player chip & best score whenever auth state changes
+    // Refresh player chip, best score & Firestore connection whenever auth state changes
     window.addEventListener("ntvt-auth-changed", () => {
       updatePlayerChip();
       updateHUD();
-      renderLeaderboard();
+      if (!isFirestoreLive) {
+        initFirestoreLeaderboard();
+      } else {
+        renderLeaderboard();
+      }
     });
 
     window.addEventListener("storage", () => {
