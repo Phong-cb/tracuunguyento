@@ -820,7 +820,7 @@
       const count =
         cat.id === "all"
           ? scoped.length
-          : scoped.filter((e) => e.category_id === cat.id).length;
+          : scoped.filter((e) => getElementGroup4(e) === cat.id).length;
       const isActive = state.selectedCategory === cat.id ? "active" : "";
       return `
         <button type="button" class="cat-chip ${isActive}" data-cat="${cat.id}" style="--chip-color: ${cat.color}">
