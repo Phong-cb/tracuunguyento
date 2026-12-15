@@ -805,199 +805,50 @@
     document.getElementById("profileLogoutBtn")?.addEventListener("click", logout);
 
     // =========================================================
-    // QUÊN MẬT KHẨU (3 BƯỚC: E-MAIL KHÔI PHỤC -> OTP -> MẬT KHẨU MỚI)
+    // QUÊN MẬT KHẨU (FIREBASE sendPasswordResetEmail — KHÔNG CẦN RESEND / TÊN MIỀN RIÊNG)
     // =========================================================
-    let forgotChallengeToken = "";
-    let forgotResetToken = "";
-    let forgotAccountEmailVal = "";
-    let forgotRecoveryEmailVal = "";
-    let forgotResendTimer = null;
-    let forgotExpiryTimer = null;
-
-    function setForgotStep(step) {
-      const f1 = document.getElementById("forgotStep1Form");
-      const f2 = document.getElementById("forgotStep2Form");
-      const f3 = document.getElementById("forgotStep3Form");
-      if (f1) f1.hidden = step !== 1;
-      if (f2) f2.hidden = step !== 2;
-      if (f3) f3.hidden = step !== 3;
-      document.querySelectorAll(".forgot-step-pill[data-fstep]").forEach((p) => {
-        const s = Number(p.getAttribute("data-fstep"));
-        p.classList.toggle("active", s === step);
-        p.classList.toggle("done", s < step);
-      });
-      setAlert("forgotAlertBox", "");
-    }
-
-    function startForgotTimers() {
-      clearInterval(forgotResendTimer);
-      clearInterval(forgotExpiryTimer);
-      const resendBtn = document.getElementById("forgotResendBtn");
-      const expEl = document.getElementById("forgotOtpExpiryText");
-
-      let cooldown = 60;
-      if (resendBtn) {
-        resendBtn.disabled = true;
-        resendBtn.textContent = `Gửi lại mã (${cooldown}s)`;
-      }
-      forgotResendTimer = setInterval(() => {
-        cooldown -= 1;
-        if (!resendBtn) return;
-        if (cooldown <= 0) {
-          clearInterval(forgotResendTimer);
-          resendBtn.disabled = false;
-          resendBtn.textContent = "Gửi lại mã xác thực";
-        } else {
-          resendBtn.textContent = `Gửi lại mã (${cooldown}s)`;
-        }
-      }, 1000);
-
-      let expLeft = 300;
-      const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-      if (expEl) expEl.textContent = `Mã có hiệu lực trong ${fmt(expLeft)}`;
-      forgotExpiryTimer = setInterval(() => {
-        expLeft -= 1;
-        if (!expEl) return;
-        if (expLeft <= 0) {
-          clearInterval(forgotExpiryTimer);
-          expEl.textContent = "Mã OTP đã hết hạn — vui lòng gửi lại mã";
-        } else {
-          expEl.textContent = `Mã có hiệu lực trong ${fmt(expLeft)}`;
-        }
-      }, 1000);
-    }
-
     document.getElementById("openForgotBtn")?.addEventListener("click", () => {
       const mainView = document.getElementById("authMainView");
       const forgotView = document.getElementById("authForgotView");
+      const loginEmailVal = (document.getElementById("loginEmail")?.value || "").trim();
+      const forgotEmailInput = document.getElementById("forgotAccountEmail");
+      if (forgotEmailInput && loginEmailVal) forgotEmailInput.value = loginEmailVal;
       if (mainView) mainView.hidden = true;
       if (forgotView) forgotView.hidden = false;
-      setForgotStep(1);
+      setAlert("forgotAlertBox", "");
     });
 
     document.getElementById("forgotBackToLoginBtn")?.addEventListener("click", () => {
-      clearInterval(forgotResendTimer);
-      clearInterval(forgotExpiryTimer);
       showMainAuthFromForgot();
       switchAuthTab("login");
     });
 
-    async function requestForgotOtp(accountEmail, recoveryEmail) {
-      const res = await fetch(`${RECOVERY_WORKER_URL}/api/forgot/request-otp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountEmail, recoveryEmail })
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data || !data.ok) {
-        throw new Error((data && data.error) || "E-mail khôi phục không khớp hoặc chưa được thiết lập.");
-      }
-      return data;
-    }
-
     document.getElementById("forgotStep1Form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (!fbAuth) {
+        setAlert("forgotAlertBox", "Firebase chưa sẵn sàng. Vui lòng thử lại.");
+        return;
+      }
       const accEmail = (document.getElementById("forgotAccountEmail")?.value || "").trim().toLowerCase();
-      const recEmail = (document.getElementById("forgotRecoveryEmail")?.value || "").trim().toLowerCase();
-      if (!isValidEmail(accEmail) || !isValidEmail(recEmail)) {
-        setAlert("forgotAlertBox", "Vui lòng nhập đúng định dạng cả E-mail tài khoản và E-mail khôi phục.");
+      if (!isValidEmail(accEmail)) {
+        setAlert("forgotAlertBox", "Vui lòng nhập đúng định dạng E-mail đăng nhập của tài khoản.");
         return;
       }
+
       const btn = document.getElementById("forgotStep1Btn");
-      if (btn) { btn.disabled = true; btn.textContent = "Đang gửi mã OTP..."; }
+      if (btn) { btn.disabled = true; btn.textContent = "Đang gửi liên kết..."; }
       try {
-        const data = await requestForgotOtp(accEmail, recEmail);
-        forgotAccountEmailVal = accEmail;
-        forgotRecoveryEmailVal = recEmail;
-        forgotChallengeToken = data.challengeToken;
-        setForgotStep(2);
-        startForgotTimers();
-        setAlert("forgotAlertBox", `Đã gửi mã OTP 6 số tới ${recEmail}. Hãy kiểm tra hộp thư (kể cả Spam).`, true);
+        fbAuth.languageCode = "vi";
+        await fbAuth.sendPasswordResetEmail(accEmail);
+        setAlert(
+          "forgotAlertBox",
+          `Đã gửi liên kết đặt lại mật khẩu tới ${accEmail}. Hãy kiểm tra hộp thư (kể cả mục Spam/Thư rác) và bấm vào liên kết để tạo mật khẩu mới.`,
+          true
+        );
       } catch (err) {
-        setAlert("forgotAlertBox", err.message || "Không thể gửi mã OTP.");
+        setAlert("forgotAlertBox", translateFirebaseError(err));
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "Kiểm tra & Gửi mã OTP"; }
-      }
-    });
-
-    document.getElementById("forgotResendBtn")?.addEventListener("click", async () => {
-      if (!forgotAccountEmailVal || !forgotRecoveryEmailVal) return;
-      const btn = document.getElementById("forgotResendBtn");
-      if (btn) btn.disabled = true;
-      try {
-        const data = await requestForgotOtp(forgotAccountEmailVal, forgotRecoveryEmailVal);
-        forgotChallengeToken = data.challengeToken;
-        startForgotTimers();
-        setAlert("forgotAlertBox", `Đã gửi lại mã OTP mới tới ${forgotRecoveryEmailVal}.`, true);
-      } catch (err) {
-        setAlert("forgotAlertBox", err.message || "Gửi lại mã thất bại.");
-        if (btn) btn.disabled = false;
-      }
-    });
-
-    document.getElementById("forgotStep2Form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const otp = (document.getElementById("forgotOtpInput")?.value || "").trim();
-      if (!/^\d{6}$/.test(otp)) {
-        setAlert("forgotAlertBox", "Mã OTP phải gồm đúng 6 chữ số.");
-        return;
-      }
-      const btn = document.getElementById("forgotStep2Btn");
-      if (btn) { btn.disabled = true; btn.textContent = "Đang xác thực..."; }
-      try {
-        const res = await fetch(`${RECOVERY_WORKER_URL}/api/forgot/verify-otp`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ challengeToken: forgotChallengeToken, otp })
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data || !data.ok) {
-          throw new Error((data && data.error) || "Mã OTP không chính xác hoặc đã hết hạn.");
-        }
-        forgotResetToken = data.resetToken;
-        clearInterval(forgotResendTimer);
-        clearInterval(forgotExpiryTimer);
-        setForgotStep(3);
-      } catch (err) {
-        setAlert("forgotAlertBox", err.message || "Xác thực OTP thất bại.");
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "Xác nhận mã OTP"; }
-      }
-    });
-
-    document.getElementById("forgotStep3Form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const newPw = document.getElementById("forgotNewPassword")?.value || "";
-      const confirmPw = document.getElementById("forgotConfirmPassword")?.value || "";
-      if (newPw.length < 6) {
-        setAlert("forgotAlertBox", "Mật khẩu mới phải có ít nhất 6 ký tự.");
-        return;
-      }
-      if (newPw !== confirmPw) {
-        setAlert("forgotAlertBox", "Mật khẩu xác thực không khớp.");
-        return;
-      }
-      const btn = document.getElementById("forgotStep3Btn");
-      if (btn) { btn.disabled = true; btn.textContent = "Đang cập nhật..."; }
-      try {
-        const res = await fetch(`${RECOVERY_WORKER_URL}/api/forgot/reset-password`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ resetToken: forgotResetToken, newPassword: newPw })
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data || !data.ok) {
-          throw new Error((data && data.error) || "Không thể đổi mật khẩu.");
-        }
-        e.target.reset();
-        showMainAuthFromForgot();
-        switchAuthTab("login");
-        setAlert("authAlertBox", "Đổi mật khẩu thành công! Hãy đăng nhập bằng mật khẩu mới.", true);
-        showToast("Đổi mật khẩu thành công!");
-      } catch (err) {
-        setAlert("forgotAlertBox", err.message || "Đổi mật khẩu thất bại.");
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "Đổi mật khẩu & Hoàn tất"; }
+        if (btn) { btn.disabled = false; btn.textContent = "Gửi liên kết đặt lại mật khẩu"; }
       }
     });
 
