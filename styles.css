@@ -6496,3 +6496,98 @@ code {
   font-size: 0.78rem;
   color: #94a3b8;
 }
+
+/* Xác thực E-mail dự phòng trong Hồ Sơ Tài Khoản */
+.recovery-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recovery-status-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.8);
+}
+
+.recovery-status-badge.verified {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+.recovery-status-badge.unverified {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+
+.recovery-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.recovery-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.recovery-send-btn {
+  appearance: none;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.recovery-send-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.28);
+  color: #ffffff;
+}
+
+.recovery-send-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.recovery-otp-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px dashed rgba(56, 189, 248, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recovery-otp-box[hidden] {
+  display: none !important;
+}
+
+.recovery-otp-hint {
+  font-size: 0.76rem;
+  color: #bae6fd;
+  line-height: 1.45;
+}
+
+.forgot-fallback-wrap {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  text-align: center;
+}
